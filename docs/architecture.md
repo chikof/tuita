@@ -73,12 +73,12 @@ Request flow: `tuita_server::router(state, web)` matches the health, API and out
 | `src/api.rs`, `session.rs`, `paths.rs`, `next.rs`, `fragment.rs`, `cookies.rs`, `locale.rs`, `fmt.rs`, `icons.rs` | Shared helpers: the in-process API client, the per-request viewer, URL builders, safe `?next=` handling, fragment requests, cookies, locale resolution, ICU number and date formatting, the icon set. |
 | `src/l10n.rs`, `src/l10n/<locale>.ftl` | Fluent messages in 12 locales read with `t!(key)`, and `CLIENT_STRINGS`, the subset sent to the browser. `scripts/lint-strings.sh` rejects literal text in markup. |
 | `src/ui/`, `src/shell/` | Presentational components; the member frame (rail, bars, drawer, right rail, global dialogs). |
-| `src/{admin,auth,compose,design,docs,explore,feed,lists,messages,notifications,oauth,post,profile,settings}/` | One module per area: its components and its `/_tuita/...` fragment routes. |
-| `src/assets.rs`, `src/static_files.rs` | Every `asset!` (stylesheets, island modules, fonts, clips) and the fixed-URL files (favicon, app icons, web manifest, `robots.txt`). |
+| `src/{admin,auth,compose,design,docs,embed,explore,feed,lists,messages,notifications,oauth,post,profile,settings}/` | One module per area: its components and its `/_tuita/...` fragment routes. |
+| `src/assets.rs`, `src/static_files.rs` | Every `asset!` (stylesheets, island modules, fonts, clips) and the fixed-URL files (favicon, app icons, web manifest, `robots.txt`, the embed sizer `/embed.js`). |
 | `assets/` | `css/` (one stylesheet per area plus tokens, base, dither and `ui`), `js/` (islands), `fonts/`, `icons/`, `media/`, `static/`. |
 | `tests/` | Page tests: the whole app in-process over Postgres with a cookie-keeping fake browser (`tests/common`). |
 
-Islands: browser-only behavior (theme preferences, toasts, the event stream, the composer, end-to-end encryption, dithering, the post card, follow buttons, the lightbox and more: 30 modules) is plain ES2022 modules in `crates/tuita-web/assets/js/`, loaded on every page. A module attaches to `[data-island="<name>"]` and `data-act` elements, reaches the server only through the JSON API or `/_tuita/...` fragment routes, and talks to Topcoat through bubbling `CustomEvent`s. Topcoat hydrates only the initial page, so markup an island inserts is plain HTML that islands drive. There is no JS build step.
+Islands: browser-only behavior (theme preferences, toasts, the event stream, the composer, end-to-end encryption, dithering, the post card, follow buttons, the lightbox and more: 31 modules) is plain ES2022 modules in `crates/tuita-web/assets/js/`, loaded on every page. A module attaches to `[data-island="<name>"]` and `data-act` elements, reaches the server only through the JSON API or `/_tuita/...` fragment routes, and talks to Topcoat through bubbling `CustomEvent`s. Topcoat hydrates only the initial page, so markup an island inserts is plain HTML that islands drive. There is no JS build step.
 
 Assets: every CSS, JS, font and clip file is an `asset!` in the crate's `src/assets.rs`. `topcoat asset bundle --package tuita` (add `--release` for release) writes the content-hashed files and `manifest.toml` into an `assets/` directory beside the built binary; the server loads it at startup (`tuita_web::Assets::next_to_binary()`) and refuses to start without it. Editing an asset changes its URL, so re-bundle and restart. The `tuita` process of `devenv up`, `check`, `scripts/e2e.sh` and the Dockerfile run the bundle step.
 
@@ -151,6 +151,7 @@ Add a setting: field on `Config`, a branch in `Config::from_lookup` that returns
 | `POST /users/{handle}/inbox`, `POST /inbox` | Signed activities. `202` once the signature verified, even when the activity is dropped; `401` for a missing or bad signature; `413` over 1 MiB; limits `inbox:{ip}` 300/min and `inbox-domain:{domain}` 1200/min. |
 | `GET /@{handle}`, `/@{handle}/{post}` with an ActivityPub `Accept` | `302` to the canonical `/users/...` URL for local accounts; the web client's page otherwise. |
 | `GET /oembed?url=`, `GET /api/v1/statuses/{id}` | oEmbed `rich` (a blockquote, no iframe) for public local posts; Mastodon status JSON for public and unlisted ones. Post pages carry `<link rel="alternate">` to both and to the AP note. |
+| `GET /embed/...`, `GET /embed.js` | The iframe embeds, pages of the web client that any site may frame; see [Embeds](#embeds). |
 
 Errors: handlers return `Result<_, AppError>`. `AppError` renders `{"error": "<message>"}` with the matching status. `Internal` logs the cause and sends only `internal error`. No `unwrap()` outside tests.
 
@@ -174,6 +175,7 @@ Everything under `/api/v1`, JSON in camelCase, errors `{"error": "<message>"}`. 
 | Lists | `GET|POST /lists`, `GET|PATCH|DELETE /lists/{id}`, `GET /lists/{id}/timeline|members`, `POST|DELETE /lists/{id}/members/{handle}` |
 | Safety and data | `POST /reports`, `GET /me/export`, `DELETE /me` |
 | Public | `GET /announcements` |
+| Embeds (no sign-in, credentials ignored) | `GET /embed/users/{handle}`, `GET /embed/users/{handle}/posts?limit=`, `GET /embed/posts/{id}` |
 | Bots and tokens | `PATCH /me/bot`, `GET|POST /tokens`, `DELETE /tokens/{id}` |
 | Custom emotes | `GET /emojis` (public); staff: `GET|POST /admin/emojis` (multipart), `PATCH|DELETE /admin/emojis/{shortcode}` |
 | Affiliations | `GET|POST /affiliations`, `POST /affiliations/{id}/accept`, `PATCH|DELETE /affiliations/{id}`, `GET /orgs/{handle}/affiliates` |
@@ -250,6 +252,24 @@ tuita speaks ActivityPub, hand-written on axum (no `activitypub_federation`). Ma
 - Deleted remote notes: `delete_by_ap_id` records the note id in `ap_tombstones` (the author's own deletes, and an unknown id on the author's own instance). `store_note` and `insert_note` refuse a tombstoned id, so a `Create` or backfill that arrives after its `Delete` stays deleted; `cleanup` prunes rows after 30 days. A local delete also removes the note's `Create` and `Update` still waiting in `ap_deliveries`.
 - Retention of deleted data: deleting a post removes its edits, polls, votes, views and uploads (row and stored object) at once and blanks the text of its scheduled-post record. A deleted message is scrubbed on delete and its tombstone is removed after 7 days with any queued delivery; finished scheduled posts go after 7 days; `cleanup` deletes a stored object before its `media` row and keeps the row when the object cannot be removed. Erasing an account also nulls its personal columns and deletes its poll votes, idempotency keys, view rows, filed reports and scheduled posts. A reply shows its parent's id and handle only to viewers who may see the parent, and delete, pin, hide, report and thread answer `404 Post not found.` for a post the viewer cannot see, exactly like a missing one.
 - Development and tests: `FEDERATION_ALLOW_HTTP` allows plain http and odd ports; `FEDERATION_ALLOW_PRIVATE_NETS` also lets fetches reach loopback and private addresses. `tests/federation.rs` runs two instances against each other this way. `scripts/ap-interop.sh` (manual, not in `check`) runs GoToSocial against tuita in containers.
+
+## Embeds
+
+Any site may show a post or a profile of a local account in an `<iframe>`. Four pages of the web client do it (`crates/tuita-web/src/embed/`, routed under `src/app/embed/`):
+
+| Page | Shows |
+|---|---|
+| `/embed/@{handle}/{post}` | One public post: author, text, media, link card, poll tally, quote, date and counts. No menu, no action bar. |
+| `/embed/@{handle}` | The profile card: picture, name, handle, bio. |
+| `/embed/@{handle}/posts?limit=` | The card and the newest public top-level posts and reposts, the pinned one first (1 to 20, 5 by default). |
+| `/embed/@{handle}/full` | Banner, picture, name, bio, location, website, join date, and post, following and follower counts. |
+
+- Data: the pages read `GET /api/v1/embed/...` (`routes/embed.rs`), which need no sign-in and ignore any credential: the loaders run with the nil id as viewer, a stranger with no follows, blocks, mutes or mentions. Only local accounts that are neither suspended nor deleted are found, and only `public` posts are returned; a post whose author is not the `{handle}` of the path is the not-found page.
+- Framing: `frameable` in `src/lib.rs` gives every response below `EMBED_PREFIX` (`/embed/`) `EMBED_CONTENT_SECURITY_POLICY` (`frame-ancestors *`) and drops `X-Frame-Options`; every other response keeps `frame-ancestors 'none'` and `DENY`. Embed pages get no app shell and none of the member globals (`shell::globals`), so a page framed on a same-site host never acts for whoever is signed in.
+- Look: the frame root carries the author's `data-ink`; `boot.js` puts `?theme=light|dark` on the document before the first paint (without it, the reader's system theme). A theme on the root itself would lose to the document's in the ink rules of `tokens.css`.
+- Size: in the frame, `embed.js` posts `{type: 'tuita:embed-size', height}` to the parent on load, on every change of the card's height and when asked with `{type: 'tuita:embed-ping'}`. The host page includes `/embed.js` (`assets/static/embed.js`, a fixed URL), which sets the height of the iframes that come from the same instance. Links in the frame open in a new tab.
+- Getting the code: "Embed post" in the post menu (public local posts), "Embed profile" in the profile menu and on the own profile open `dialog#embed-code` (`embed::embed_dialog`), which previews the embed, offers the layout (profiles) and the theme, and copies `<iframe … class="tuita-embed"></iframe><script src="{PUBLIC_URL}/embed.js" async></script>`.
+- Not done: oEmbed still answers a blockquote and covers posts only.
 
 ## Direct messages
 

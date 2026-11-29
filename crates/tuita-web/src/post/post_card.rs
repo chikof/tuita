@@ -10,6 +10,7 @@ use tuita_server::dto::{PostDto, UserRefDto, Visibility};
 use uuid::Uuid;
 
 use crate::{
+    embed,
     fmt::{acct_of, full_time, handle_of, host_of, rel_time},
     icons::Icon,
     l10n::{strip_isolates, t},
@@ -442,6 +443,18 @@ fn menu_entries(
             },
         ),
     ];
+    if author.domain.is_none() && post.visibility == Visibility::Public {
+        entries.push(entry(
+            "embed",
+            t!(post_embed).resolve(cx).into_owned(),
+            false,
+            attributes! {
+                data-act="embed"
+                data-embed-path=(embed::post_path(&author.handle, &id))
+                data-embed-title=(card_label(cx, post))
+            },
+        ));
+    }
     if post.edited_at.is_some() {
         entries.push(entry(
             "history",

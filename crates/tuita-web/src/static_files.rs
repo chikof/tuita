@@ -32,6 +32,17 @@ async fn favicon(cx: &Cx) -> Result<Response> {
     ))
 }
 
+/// The script a page that embeds tuita includes once: it sizes each embed's `<iframe>` to the
+/// height the embed reports. Its URL is in every embed code, so it never moves.
+#[route(GET "/embed.js")]
+async fn embed_host_script(cx: &Cx) -> Result<Response> {
+    let _ = cx;
+    Ok(file(
+        "text/javascript; charset=utf-8",
+        include_bytes!("../assets/static/embed.js"),
+    ))
+}
+
 #[route(GET "/icon-192.png")]
 async fn icon_192(cx: &Cx) -> Result<Response> {
     let _ = cx;
@@ -87,7 +98,8 @@ async fn robots(cx: &Cx) -> Result<Response> {
 }
 
 /// The URLs above, so the edge layer leaves them their own cache headers.
-pub(crate) const PATHS: [&str; 7] = [
+pub(crate) const PATHS: [&str; 8] = [
+    "/embed.js",
     "/favicon.svg",
     "/icon-192.png",
     "/icon-512.png",

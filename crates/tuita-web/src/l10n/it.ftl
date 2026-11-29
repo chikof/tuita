@@ -1567,3 +1567,37 @@ e2ee_safety_body = Confronta questo numero con { $name } di persona o in una chi
 composer_upload_failed = Caricamento non riuscito. Riprova.
 composer_send_failed = Impossibile raggiungere tuita. Controlla la connessione e riprova.
 composer_open_failed = Impossibile aprire l’editor dei post. Riprova.
+
+# Embeds (embed::*)
+post_embed = Incorpora post
+profile_embed = Incorpora profilo
+embed_dialog_title = Incorpora nel tuo sito
+embed_dialog_lead = Incolla questo codice nell’HTML della tua pagina. L’incorporamento mostra ciò che chiunque può vedere senza accedere.
+embed_layout = Layout
+embed_layout_card = Scheda
+embed_layout_posts = Con i post
+embed_layout_full = Profilo completo
+embed_preview = Anteprima
+embed_code = Codice
+embed_copy = Copia codice
+embed_copied = Codice di incorporamento copiato
+embed_copy_failed = Impossibile copiare. Seleziona il codice e copialo tu.
+embed_open_post = Vedi su { $instance }
+embed_open_profile = Vedi il profilo su { $instance }
+embed_more_posts = Altri post su { $instance }
+embed_no_posts = Ancora nessun post pubblico.
+embed_replies =
+    { $count ->
+        [one] { $compact } risposta
+       *[other] { $compact } risposte
+    }
+embed_reposts =
+    { $count ->
+        [one] { $compact } repost
+       *[other] { $compact } repost
+    }
+embed_likes =
+    { $count ->
+        [one] { $compact } mi piace
+       *[other] { $compact } mi piace
+    }

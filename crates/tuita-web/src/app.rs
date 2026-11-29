@@ -6,6 +6,7 @@
 pub(crate) mod _member;
 mod design;
 mod developers;
+mod embed;
 mod login;
 mod oauth;
 mod privacy;

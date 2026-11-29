@@ -1567,3 +1567,37 @@ e2ee_safety_body = Vergelijk dit nummer met { $name } in persoon of tijdens een 
 composer_upload_failed = Uploaden mislukt. Probeer het opnieuw.
 composer_send_failed = tuita is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.
 composer_open_failed = De berichteditor kon niet worden geopend. Probeer het opnieuw.
+
+# Embeds (embed::*)
+post_embed = Bericht insluiten
+profile_embed = Profiel insluiten
+embed_dialog_title = Insluiten op je site
+embed_dialog_lead = Plak deze code in de HTML van je pagina. De insluiting toont wat iedereen zonder in te loggen kan zien.
+embed_layout = Indeling
+embed_layout_card = Kaart
+embed_layout_posts = Met berichten
+embed_layout_full = Volledig profiel
+embed_preview = Voorbeeld
+embed_code = Code
+embed_copy = Code kopiëren
+embed_copied = Insluitcode gekopieerd
+embed_copy_failed = Kopiëren mislukt. Selecteer de code en kopieer hem zelf.
+embed_open_post = Bekijken op { $instance }
+embed_open_profile = Profiel bekijken op { $instance }
+embed_more_posts = Meer berichten op { $instance }
+embed_no_posts = Nog geen openbare berichten.
+embed_replies =
+    { $count ->
+        [one] { $compact } antwoord
+       *[other] { $compact } antwoorden
+    }
+embed_reposts =
+    { $count ->
+        [one] { $compact } repost
+       *[other] { $compact } reposts
+    }
+embed_likes =
+    { $count ->
+        [one] { $compact } like
+       *[other] { $compact } likes
+    }

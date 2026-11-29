@@ -7,6 +7,7 @@ mod admin;
 mod affiliations;
 mod ap;
 mod auth;
+pub mod embed;
 mod emojis;
 pub(crate) mod fallback;
 mod federation_admin;
@@ -72,6 +73,7 @@ pub(crate) fn api(state: &AppState) -> Router<AppState> {
             .merge(tokens::router())
             .merge(affiliations::router())
             .merge(emojis::router())
+            .merge(embed::router())
             .merge(passkeys::router())
             .merge(ap::api_router())
             .merge(federation_admin::router())

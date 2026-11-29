@@ -1649,3 +1649,43 @@ e2ee_safety_body = Porównaj ten numer z użytkownikiem { $name } osobiście lub
 composer_upload_failed = Przesyłanie nie powiodło się. Spróbuj ponownie.
 composer_send_failed = Nie można połączyć się z tuita. Sprawdź połączenie i spróbuj ponownie.
 composer_open_failed = Nie udało się otworzyć edytora wpisu. Spróbuj ponownie.
+
+# Embeds (embed::*)
+post_embed = Osadź wpis
+profile_embed = Osadź profil
+embed_dialog_title = Osadź na swojej stronie
+embed_dialog_lead = Wklej ten kod do HTML swojej strony. Osadzenie pokazuje to, co każdy może zobaczyć bez logowania.
+embed_layout = Układ
+embed_layout_card = Karta
+embed_layout_posts = Z wpisami
+embed_layout_full = Cały profil
+embed_preview = Podgląd
+embed_code = Kod
+embed_copy = Kopiuj kod
+embed_copied = Skopiowano kod osadzenia
+embed_copy_failed = Nie udało się skopiować. Zaznacz kod i skopiuj go samodzielnie.
+embed_open_post = Zobacz na { $instance }
+embed_open_profile = Zobacz profil na { $instance }
+embed_more_posts = Więcej wpisów na { $instance }
+embed_no_posts = Nie ma jeszcze publicznych wpisów.
+embed_replies =
+    { $count ->
+        [one] { $compact } odpowiedź
+        [few] { $compact } odpowiedzi
+        [many] { $compact } odpowiedzi
+       *[other] { $compact } odpowiedzi
+    }
+embed_reposts =
+    { $count ->
+        [one] { $compact } podanie dalej
+        [few] { $compact } podania dalej
+        [many] { $compact } podań dalej
+       *[other] { $compact } podania dalej
+    }
+embed_likes =
+    { $count ->
+        [one] { $compact } polubienie
+        [few] { $compact } polubienia
+        [many] { $compact } polubień
+       *[other] { $compact } polubienia
+    }

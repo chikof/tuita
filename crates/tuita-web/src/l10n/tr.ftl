@@ -1567,3 +1567,37 @@ e2ee_safety_body = Bu numarayı { $name } ile yüz yüze veya bir görüşmede k
 composer_upload_failed = Yükleme başarısız oldu. Tekrar dene.
 composer_send_failed = tuita'ya ulaşılamadı. Bağlantını kontrol edip tekrar dene.
 composer_open_failed = Gönderi alanı açılamadı. Tekrar dene.
+
+# Embeds (embed::*)
+post_embed = Gönderiyi yerleştir
+profile_embed = Profili yerleştir
+embed_dialog_title = Sitene yerleştir
+embed_dialog_lead = Bu kodu sayfanın HTML’ine yapıştır. Yerleştirme, giriş yapmadan herkesin görebildiklerini gösterir.
+embed_layout = Düzen
+embed_layout_card = Kart
+embed_layout_posts = Gönderilerle
+embed_layout_full = Tam profil
+embed_preview = Önizleme
+embed_code = Kod
+embed_copy = Kodu kopyala
+embed_copied = Yerleştirme kodu kopyalandı
+embed_copy_failed = Kopyalanamadı. Kodu seçip kendin kopyala.
+embed_open_post = { $instance } üzerinde gör
+embed_open_profile = Profili { $instance } üzerinde gör
+embed_more_posts = { $instance } üzerinde daha fazla gönderi
+embed_no_posts = Henüz herkese açık gönderi yok.
+embed_replies =
+    { $count ->
+        [one] { $compact } yanıt
+       *[other] { $compact } yanıt
+    }
+embed_reposts =
+    { $count ->
+        [one] { $compact } yeniden paylaşım
+       *[other] { $compact } yeniden paylaşım
+    }
+embed_likes =
+    { $count ->
+        [one] { $compact } beğeni
+       *[other] { $compact } beğeni
+    }

@@ -67,3 +67,4 @@ unit!(admin);
 unit!(follow);
 unit!(explore);
 unit!(notifications);
+unit!(embed);

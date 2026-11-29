@@ -27,6 +27,7 @@ mod auth;
 mod compose;
 mod design;
 mod docs;
+mod embed;
 mod explore;
 mod feed;
 mod lists;

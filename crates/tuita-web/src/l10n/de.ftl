@@ -1567,3 +1567,37 @@ e2ee_safety_body = Vergleiche diese Nummer persönlich oder in einem Anruf mit {
 composer_upload_failed = Hochladen fehlgeschlagen. Versuche es erneut.
 composer_send_failed = tuita ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.
 composer_open_failed = Der Beitragseditor ließ sich nicht öffnen. Versuche es erneut.
+
+# Embeds (embed::*)
+post_embed = Beitrag einbetten
+profile_embed = Profil einbetten
+embed_dialog_title = Auf deiner Website einbetten
+embed_dialog_lead = Füge diesen Code in das HTML deiner Seite ein. Die Einbettung zeigt, was alle ohne Anmeldung sehen können.
+embed_layout = Layout
+embed_layout_card = Karte
+embed_layout_posts = Mit Beiträgen
+embed_layout_full = Ganzes Profil
+embed_preview = Vorschau
+embed_code = Code
+embed_copy = Code kopieren
+embed_copied = Einbettungscode kopiert
+embed_copy_failed = Kopieren fehlgeschlagen. Markiere den Code und kopiere ihn selbst.
+embed_open_post = Auf { $instance } ansehen
+embed_open_profile = Profil auf { $instance } ansehen
+embed_more_posts = Weitere Beiträge auf { $instance }
+embed_no_posts = Noch keine öffentlichen Beiträge.
+embed_replies =
+    { $count ->
+        [one] { $compact } Antwort
+       *[other] { $compact } Antworten
+    }
+embed_reposts =
+    { $count ->
+        [one] { $compact } Repost
+       *[other] { $compact } Reposts
+    }
+embed_likes =
+    { $count ->
+        [one] { $compact } Like
+       *[other] { $compact } Likes
+    }
