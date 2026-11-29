@@ -65,6 +65,13 @@ pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 /// client compiles its `$(...)` expressions in the browser; no inline script runs.
 pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
+/// The path prefix of the embed pages, the only pages other sites may put in an `<iframe>`.
+pub const EMBED_PREFIX: &str = "/embed/";
+
+/// The `Content-Security-Policy` of the pages below [`EMBED_PREFIX`]: [`CONTENT_SECURITY_POLICY`]
+/// with `frame-ancestors *`. Those pages are also sent without `X-Frame-Options`.
+pub const EMBED_CONTENT_SECURITY_POLICY: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval'; connect-src 'self'; frame-ancestors *; base-uri 'none'; form-action 'self'";
+
 const PERMISSIONS_POLICY: HeaderName = HeaderName::from_static("permissions-policy");
 
 /// Opens the Postgres pool. Fails fast when the database does not answer.
@@ -94,6 +101,23 @@ pub async fn migrate(db: &PgPool) -> anyhow::Result<()> {
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// The time limit of one request: the configured one, except for media uploads.
+/// Lets other sites frame the embed pages: a response to a path below [`EMBED_PREFIX`] gets
+/// [`EMBED_CONTENT_SECURITY_POLICY`] and loses `X-Frame-Options`. Every other response keeps
+/// `frame-ancestors 'none'` and `DENY`.
+async fn frameable(request: axum::extract::Request, next: Next) -> Response {
+    let embed = request.uri().path().starts_with(EMBED_PREFIX);
+    let mut response = next.run(request).await;
+    if embed {
+        let headers = response.headers_mut();
+        headers.remove(X_FRAME_OPTIONS);
+        headers.insert(
+            CSP_HEADER,
+            HeaderValue::from_static(EMBED_CONTENT_SECURITY_POLICY),
+        );
+    }
+    response
+}
+
 fn timeout_for(method: &axum::http::Method, path: &str, default: Duration) -> Duration {
     if method == axum::http::Method::POST && matches!(path, "/api/v1/media" | "/api/v2/media") {
         default.max(UPLOAD_TIMEOUT)
@@ -188,6 +212,8 @@ pub fn router(state: AppState, web: Router) -> Router {
             PERMISSIONS_POLICY,
             HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
         ))
+        // Outside the security headers, so it sees and replaces what they set.
+        .layer(from_fn(frameable))
         .layer(map_response(move |mut response: Response| async move {
             if hsts {
                 response.headers_mut().insert(

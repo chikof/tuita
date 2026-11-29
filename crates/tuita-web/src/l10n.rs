@@ -151,6 +151,8 @@ client_strings! {
         video_position(current, total),
         link_copied,
         text_copied,
+        embed_copied,
+        embed_copy_failed,
         post_deleted,
         post_pinned_toast,
         post_unpinned,

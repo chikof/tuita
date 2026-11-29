@@ -1535,3 +1535,34 @@ e2ee_safety_body = この番号は、このチャットではなく、直接会�
 composer_upload_failed = アップロードに失敗しました。もう一度お試しください。
 composer_send_failed = tuitaに接続できませんでした。接続を確認して、もう一度お試しください。
 composer_open_failed = 投稿画面を開けませんでした。もう一度お試しください。
+
+# Embeds (embed::*)
+post_embed = ポストを埋め込む
+profile_embed = プロフィールを埋め込む
+embed_dialog_title = サイトに埋め込む
+embed_dialog_lead = このコードをページのHTMLに貼り付けてください。埋め込みには、ログインしなくても誰でも見られる内容が表示されます。
+embed_layout = レイアウト
+embed_layout_card = カード
+embed_layout_posts = ポスト付き
+embed_layout_full = プロフィール全体
+embed_preview = プレビュー
+embed_code = コード
+embed_copy = コードをコピー
+embed_copied = 埋め込みコードをコピーしました
+embed_copy_failed = コピーできませんでした。コードを選択して手動でコピーしてください。
+embed_open_post = { $instance }で見る
+embed_open_profile = { $instance }でプロフィールを見る
+embed_more_posts = { $instance }でほかのポストを見る
+embed_no_posts = 公開ポストはまだありません。
+embed_replies =
+    { $count ->
+       *[other] 返信{ $compact }件
+    }
+embed_reposts =
+    { $count ->
+       *[other] リポスト{ $compact }件
+    }
+embed_likes =
+    { $count ->
+       *[other] いいね{ $compact }件
+    }

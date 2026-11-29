@@ -148,6 +148,7 @@ The contract of each island (the markup it expects and the events it fires) is w
 | `explore.js`, `follow.js`, `notifications.js` | See [Profiles and people](#profiles-and-people). |
 | `e2ee.js`, `messages.js` | See [Messages](#messages). |
 | `settings.js`, `webauthn.js`, `admin.js`, `design.js` | Region names, copy button and token box; passkey login and registration; admin copy, tabs and emote form; the `/design` gallery extras. |
+| `embed.js` | In a framed embed page (`[data-island="embed"]`): height reports to the host and new-tab links. In the app: `button[data-act="embed"][data-embed-path][data-embed-title]` (`data-embed-profile` for the layout choice) opens `dialog#embed-code`, `[data-act="embed-copy"]` copies the code. See [Embeds](architecture.md#embeds). |
 
 ## Hydration limit
 

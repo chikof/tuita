@@ -1649,3 +1649,43 @@ e2ee_safety_body = Порівняйте цей номер із { $name } осо�
 composer_upload_failed = Не вдалося завантажити. Спробуйте ще раз.
 composer_send_failed = Не вдалося зʼєднатися з tuita. Перевірте зʼєднання й спробуйте ще раз.
 composer_open_failed = Не вдалося відкрити редактор допису. Спробуйте ще раз.
+
+# Embeds (embed::*)
+post_embed = Вбудувати допис
+profile_embed = Вбудувати профіль
+embed_dialog_title = Вбудувати на свій сайт
+embed_dialog_lead = Вставте цей код у HTML своєї сторінки. Вбудований блок показує те, що будь-хто бачить без входу.
+embed_layout = Вигляд
+embed_layout_card = Картка
+embed_layout_posts = З дописами
+embed_layout_full = Повний профіль
+embed_preview = Попередній перегляд
+embed_code = Код
+embed_copy = Копіювати код
+embed_copied = Код для вбудовування скопійовано
+embed_copy_failed = Не вдалося скопіювати. Виділіть код і скопіюйте його самостійно.
+embed_open_post = Переглянути на { $instance }
+embed_open_profile = Переглянути профіль на { $instance }
+embed_more_posts = Більше дописів на { $instance }
+embed_no_posts = Публічних дописів поки немає.
+embed_replies =
+    { $count ->
+        [one] { $compact } відповідь
+        [few] { $compact } відповіді
+        [many] { $compact } відповідей
+       *[other] { $compact } відповіді
+    }
+embed_reposts =
+    { $count ->
+        [one] { $compact } поширення
+        [few] { $compact } поширення
+        [many] { $compact } поширень
+       *[other] { $compact } поширення
+    }
+embed_likes =
+    { $count ->
+        [one] { $compact } вподобання
+        [few] { $compact } вподобання
+        [many] { $compact } вподобань
+       *[other] { $compact } вподобання
+    }

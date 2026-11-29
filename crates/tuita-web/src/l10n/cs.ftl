@@ -1649,3 +1649,43 @@ e2ee_safety_body = Porovnejte toto číslo s uživatelem { $name } osobně nebo 
 composer_upload_failed = Nahrání se nezdařilo. Zkus to znovu.
 composer_send_failed = Spojení s tuita se nezdařilo. Zkontroluj připojení a zkus to znovu.
 composer_open_failed = Editor příspěvku se nepodařilo otevřít. Zkus to znovu.
+
+# Embeds (embed::*)
+post_embed = Vložit příspěvek
+profile_embed = Vložit profil
+embed_dialog_title = Vložit na váš web
+embed_dialog_lead = Vložte tento kód do HTML své stránky. Vložený obsah ukazuje to, co může kdokoli vidět bez přihlášení.
+embed_layout = Rozvržení
+embed_layout_card = Karta
+embed_layout_posts = S příspěvky
+embed_layout_full = Celý profil
+embed_preview = Náhled
+embed_code = Kód
+embed_copy = Kopírovat kód
+embed_copied = Kód pro vložení zkopírován
+embed_copy_failed = Kopírování se nezdařilo. Označte kód a zkopírujte ho sami.
+embed_open_post = Zobrazit na { $instance }
+embed_open_profile = Zobrazit profil na { $instance }
+embed_more_posts = Další příspěvky na { $instance }
+embed_no_posts = Zatím žádné veřejné příspěvky.
+embed_replies =
+    { $count ->
+        [one] { $compact } odpověď
+        [few] { $compact } odpovědi
+        [many] { $compact } odpovědi
+       *[other] { $compact } odpovědí
+    }
+embed_reposts =
+    { $count ->
+        [one] { $compact } sdílení
+        [few] { $compact } sdílení
+        [many] { $compact } sdílení
+       *[other] { $compact } sdílení
+    }
+embed_likes =
+    { $count ->
+        [one] { $compact } lajk
+        [few] { $compact } lajky
+        [many] { $compact } lajku
+       *[other] { $compact } lajků
+    }

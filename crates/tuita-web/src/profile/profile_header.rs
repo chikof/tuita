@@ -10,13 +10,14 @@ use topcoat::{
     Result,
     context::Cx,
     runtime::Event,
-    view::{View, attributes, component, view},
+    view::{Attributes, View, attributes, component, view},
 };
 use tuita_server::dto::{KnownFollowersDto, Role, UserDto, UserRefDto};
 use uuid::Uuid;
 
 use crate::{
     api::{self, enc},
+    embed,
     fmt::{acct_of, compact, handle_of, host_of, month_year},
     icons::Icon,
     l10n::{strip_isolates, t},
@@ -31,7 +32,7 @@ use crate::{
     ui::{
         avatar::{AvatarShape, avatar},
         avatar_stack::{StackPerson, avatar_stack},
-        button::{ButtonSize, ButtonVariant},
+        button::{ButtonSize, ButtonVariant, button},
         confirm_dialog::confirm_dialog,
         dither_field::{FieldKind, dither_field},
         icon::icon,
@@ -46,6 +47,7 @@ pub(crate) const BLOCK_DIALOG: &str = "confirm-profile-block";
 /// The labels of the profile menu.
 struct MenuLabels {
     copy: String,
+    embed: String,
     lists: String,
     mute: String,
     report: String,
@@ -62,7 +64,7 @@ fn menu_items<'a>(
     handle: &str,
     path: &str,
 ) -> Vec<MenuItem<'a>> {
-    vec![
+    let mut items = vec![
         MenuItem {
             id: "link",
             label: &labels.copy,
@@ -103,7 +105,30 @@ fn menu_items<'a>(
             },
             ..MenuItem::default()
         },
-    ]
+    ];
+    if user.domain.is_none() {
+        items.insert(
+            1,
+            MenuItem {
+                id: "embed",
+                label: &labels.embed,
+                attrs: embed_attrs(cx, user, handle),
+                ..MenuItem::default()
+            },
+        );
+    }
+    items
+}
+
+/// The hooks of a button that opens the embed-code dialog for the local account `user`.
+fn embed_attrs(cx: &Cx, user: &UserDto, handle: &str) -> Attributes {
+    let title = format!("{} ({handle})", user.display_name);
+    attributes! {
+        data-act="embed"
+        data-embed-path=(embed::profile_path(&user.handle))
+        data-embed-title=(title)
+        data-embed-profile=""
+    }
 }
 
 /// The profile header for the signed-in viewer; it asks the API for the followers the viewer
@@ -217,6 +242,7 @@ pub(crate) async fn profile_header_view(
     let more_sr = more_label.clone();
     let labels = MenuLabels {
         copy: t!(profile_copy_link).resolve(cx).into_owned(),
+        embed: t!(profile_embed).resolve(cx).into_owned(),
         lists: t!(profile_add_to_lists).resolve(cx).into_owned(),
         mute: if user.relation.muted {
             strip_isolates(&t!(profile_unmute, handle: handle.as_str()).resolve(cx))
@@ -269,6 +295,13 @@ pub(crate) async fn profile_header_view(
                     </div>
                     <div class="actions">
                         if mine {
+                            if user.domain.is_none() {
+                                button(
+                                    variant: ButtonVariant::Outline,
+                                    attrs: embed_attrs(cx, user, &handle),
+                                    (t!(profile_embed))
+                                )
+                            }
                             nav_button(
                                 href: "/settings/profile",
                                 variant: ButtonVariant::Outline,

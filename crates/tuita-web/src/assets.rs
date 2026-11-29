@@ -25,9 +25,10 @@ pub(crate) const ADMIN_CSS: Asset = asset!("assets/css/admin.css");
 pub(crate) const OAUTH_CSS: Asset = asset!("assets/css/oauth.css");
 pub(crate) const DOCS_CSS: Asset = asset!("assets/css/docs.css");
 pub(crate) const DESIGN_CSS: Asset = asset!("assets/css/design.css");
+pub(crate) const EMBED_CSS: Asset = asset!("assets/css/embed.css");
 
 /// Every stylesheet, in the order the layout links them.
-pub(crate) const STYLESHEETS: [Asset; 20] = [
+pub(crate) const STYLESHEETS: [Asset; 21] = [
     TOKENS_CSS,
     BASE_CSS,
     DITHER_CSS,
@@ -48,6 +49,7 @@ pub(crate) const STYLESHEETS: [Asset; 20] = [
     OAUTH_CSS,
     DOCS_CSS,
     DESIGN_CSS,
+    EMBED_CSS,
 ];
 
 /// Applies the stored theme before the first paint: a classic script, loaded blocking in `<head>`.
@@ -57,7 +59,7 @@ pub(crate) const BOOT_JS: Asset = asset!("assets/js/boot.js");
 pub(crate) type Script = (&'static str, Asset);
 
 /// Every island module, in the order the layout loads them. No module imports another.
-pub(crate) const SCRIPTS: [Script; 30] = [
+pub(crate) const SCRIPTS: [Script; 31] = [
     ("prefs", asset!("assets/js/prefs.js")),
     ("toast", asset!("assets/js/toast.js")),
     ("stream", asset!("assets/js/stream.js")),
@@ -88,6 +90,7 @@ pub(crate) const SCRIPTS: [Script; 30] = [
     ("settings", asset!("assets/js/settings.js")),
     ("design", asset!("assets/js/design.js")),
     ("admin", asset!("assets/js/admin.js")),
+    ("embed", asset!("assets/js/embed.js")),
 ];
 
 pub(crate) const GEIST_FONT: Asset = asset!("assets/fonts/Geist-Variable.woff2");

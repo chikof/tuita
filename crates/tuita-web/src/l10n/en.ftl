@@ -1567,3 +1567,37 @@ e2ee_safety_body = Compare this number with { $name } in person or on a call, no
 composer_upload_failed = Upload failed. Try again.
 composer_send_failed = Couldn’t reach tuita. Check your connection and try again.
 composer_open_failed = Couldn’t open the composer. Try again.
+
+# Embeds (embed::*)
+post_embed = Embed post
+profile_embed = Embed profile
+embed_dialog_title = Embed on your site
+embed_dialog_lead = Paste this code into the HTML of your page. The embed shows what anyone can see without signing in.
+embed_layout = Layout
+embed_layout_card = Card
+embed_layout_posts = With posts
+embed_layout_full = Full profile
+embed_preview = Preview
+embed_code = Code
+embed_copy = Copy code
+embed_copied = Embed code copied
+embed_copy_failed = Couldn’t copy. Select the code and copy it yourself.
+embed_open_post = View on { $instance }
+embed_open_profile = View profile on { $instance }
+embed_more_posts = More posts on { $instance }
+embed_no_posts = No public posts yet.
+embed_replies =
+    { $count ->
+        [one] { $compact } reply
+       *[other] { $compact } replies
+    }
+embed_reposts =
+    { $count ->
+        [one] { $compact } repost
+       *[other] { $compact } reposts
+    }
+embed_likes =
+    { $count ->
+        [one] { $compact } like
+       *[other] { $compact } likes
+    }

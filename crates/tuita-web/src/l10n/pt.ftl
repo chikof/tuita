@@ -1567,3 +1567,37 @@ e2ee_safety_body = Compare este número com { $name } pessoalmente ou em uma lig
 composer_upload_failed = Falha no envio. Tente de novo.
 composer_send_failed = Não foi possível alcançar o tuita. Verifique sua conexão e tente de novo.
 composer_open_failed = Não foi possível abrir o editor de publicações. Tente de novo.
+
+# Embeds (embed::*)
+post_embed = Incorporar publicação
+profile_embed = Incorporar perfil
+embed_dialog_title = Incorporar no seu site
+embed_dialog_lead = Cole este código no HTML da sua página. A incorporação mostra o que qualquer pessoa pode ver sem entrar.
+embed_layout = Layout
+embed_layout_card = Cartão
+embed_layout_posts = Com publicações
+embed_layout_full = Perfil completo
+embed_preview = Prévia
+embed_code = Código
+embed_copy = Copiar código
+embed_copied = Código de incorporação copiado
+embed_copy_failed = Não foi possível copiar. Selecione o código e copie você mesmo.
+embed_open_post = Ver em { $instance }
+embed_open_profile = Ver perfil em { $instance }
+embed_more_posts = Mais publicações em { $instance }
+embed_no_posts = Ainda não há publicações públicas.
+embed_replies =
+    { $count ->
+        [one] { $compact } resposta
+       *[other] { $compact } respostas
+    }
+embed_reposts =
+    { $count ->
+        [one] { $compact } repostagem
+       *[other] { $compact } repostagens
+    }
+embed_likes =
+    { $count ->
+        [one] { $compact } curtida
+       *[other] { $compact } curtidas
+    }

@@ -24,7 +24,7 @@ use topcoat::{Result, context::Cx, metadata::Metadata};
 use crate::{l10n::t, session};
 
 /// Routes that never get the shell, even when signed in.
-const BARE: [&str; 4] = ["/design", "/login", "/signup", "/oauth"];
+const BARE: [&str; 5] = ["/design", "/embed", "/login", "/signup", "/oauth"];
 
 /// Whether a signed-in visitor sees `path` inside the app shell.
 #[must_use]
