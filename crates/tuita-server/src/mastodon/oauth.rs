@@ -485,7 +485,7 @@ async fn consent(
     CurrentUser(auth): CurrentUser,
     ApiQuery(query): ApiQuery<ConsentQuery>,
 ) -> Result<Json<OAuthConsentDto>, OAuthError> {
-    auth.session_id()?;
+    auth.require_session()?;
     let checked = check_request(
         &state,
         &Request {
@@ -524,7 +524,7 @@ async fn authorize(
     if headers.contains_key(AUTHORIZATION) {
         return Err(AppError::forbidden(REFUSED).into());
     }
-    auth.session_id()?;
+    auth.require_session()?;
     state.limits().check_oauth_authorize(auth.user.id)?;
     let checked = check_request(
         &state,

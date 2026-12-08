@@ -50,12 +50,29 @@ pub enum AdminError {
     /// No local account has the handle.
     #[error("No local account @{0}")]
     NoSuchAccount(Box<str>),
+    /// The instance signs in through the central account service, which owns roles.
+    #[error("Roles are managed in the account panel.")]
+    RolesManagedCentrally,
     /// The database failed.
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
     /// A shared database function failed.
     #[error("{0}")]
     App(#[from] AppError),
+}
+
+/// Refuses the role commands (`promote`, `moderator`, `demote`) when the instance runs in central
+/// auth mode: the account service owns roles there. Other commands pass.
+///
+/// # Errors
+///
+/// [`AdminError::RolesManagedCentrally`] for a role command in central mode.
+pub fn check_mode(config: &crate::Config, action: Action) -> Result<(), AdminError> {
+    let changes_role = matches!(action, Action::Promote | Action::Moderator | Action::Demote);
+    if changes_role && matches!(config.auth_mode, crate::AuthMode::Central(_)) {
+        return Err(AdminError::RolesManagedCentrally);
+    }
+    Ok(())
 }
 
 /// Applies `action` to the local account `handle` (a leading `@` is dropped).

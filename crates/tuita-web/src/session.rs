@@ -2,12 +2,23 @@
 
 use topcoat::{
     Result,
-    context::{Cx, memoize},
+    context::{Cx, context, memoize},
     router::{error::see_other, query_params, request::uri},
 };
-use tuita_server::dto::{AccountsDto, BadgesDto, InstanceDto, MeDto, MeResponse, Role};
+use tuita_server::auth::MAX_ACCOUNTS;
+use tuita_server::dto::{
+    AccountDto, AccountsDto, AuthKind, BadgesDto, InstanceDto, MeDto, MeResponse, ProfilesDto,
+    Role, UserDto, UserRefDto,
+};
+use uuid::Uuid;
 
-use crate::{api, next};
+use crate::{
+    api::{self, ApiError, Web},
+    cookies, next,
+};
+
+/// The shared session cookie of the central account service.
+const CENTRAL_SESSION_COOKIE: &str = "auth_session";
 
 /// The signed-in account with what the shell needs around it.
 #[derive(Clone, Debug)]
@@ -40,8 +51,9 @@ pub(crate) async fn viewer(cx: &Cx) -> Result<Option<Viewer>> {
     let Some(me) = me(cx).await? else {
         return Ok(None);
     };
+    let central = auth_url(cx).await?.is_some();
     let (accounts, badges) = tokio::try_join!(
-        api::get::<AccountsDto>(cx, "/accounts"),
+        accounts_of(cx, central, me.user.id),
         api::get::<BadgesDto>(cx, "/badges"),
     )?;
     Ok(Some(Viewer {
@@ -49,6 +61,101 @@ pub(crate) async fn viewer(cx: &Cx) -> Result<Option<Viewer>> {
         accounts,
         badges,
     }))
+}
+
+/// The origin of the central account service when this instance signs in through it, else `None`.
+///
+/// # Errors
+///
+/// Fails when the instance cannot be loaded.
+pub(crate) async fn auth_url(cx: &Cx) -> Result<Option<&str>> {
+    let instance = instance(cx).await?;
+    Ok(match instance.auth_mode {
+        AuthKind::Central => instance.auth_url.as_deref(),
+        AuthKind::Local => None,
+    })
+}
+
+/// The accounts the switcher lists: the ones signed in on this browser, or in central mode the
+/// profiles of the one account.
+async fn accounts_of(cx: &Cx, central: bool, active: Uuid) -> Result<AccountsDto, ApiError> {
+    if !central {
+        return api::get::<AccountsDto>(cx, "/accounts").await;
+    }
+    let profiles = api::get::<ProfilesDto>(cx, "/profiles").await?;
+    Ok(AccountsDto {
+        accounts: profiles
+            .items
+            .iter()
+            .map(|user| AccountDto {
+                user: user_ref(user),
+                active: user.id == active,
+            })
+            .collect(),
+        max: u8::try_from(MAX_ACCOUNTS).unwrap_or(5),
+    })
+}
+
+fn user_ref(user: &UserDto) -> UserRefDto {
+    UserRefDto {
+        id: user.id,
+        handle: user.handle.clone(),
+        domain: user.domain.clone(),
+        display_name: user.display_name.clone(),
+        avatar_url: user.avatar_url.clone(),
+        avatar_shape: user.avatar_shape,
+        ink: user.ink,
+        verified: user.verified,
+        bot: user.bot,
+        emojis: user.emojis.clone(),
+    }
+}
+
+/// The central account's profiles when it is signed in at the account service: `None` in local
+/// mode and without a valid session.
+///
+/// # Errors
+///
+/// Fails when the API does for another reason than a missing session.
+pub(crate) async fn central_profiles(cx: &Cx) -> Result<Option<ProfilesDto>> {
+    if auth_url(cx).await?.is_none() {
+        return Ok(None);
+    }
+    match api::get::<ProfilesDto>(cx, "/profiles").await {
+        Ok(profiles) => Ok(Some(profiles)),
+        Err(error) if error.status == axum::http::StatusCode::UNAUTHORIZED => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// In central mode: the visitor holds a session at the account service but has no profile on this
+/// instance yet, so `/profiles/new` is where they belong.
+///
+/// # Errors
+///
+/// Fails when the API does.
+pub(crate) async fn needs_profile(cx: &Cx) -> Result<bool> {
+    if cookies::get(cx, CENTRAL_SESSION_COOKIE).is_none() {
+        return Ok(false);
+    }
+    Ok(central_profiles(cx)
+        .await?
+        .is_some_and(|profiles| profiles.items.is_empty()))
+}
+
+/// Where the account service signs the visitor in and sends them back to `next` (a path of this
+/// site, default `/`). `None` in local mode.
+///
+/// # Errors
+///
+/// Fails when the instance cannot be loaded.
+pub(crate) async fn central_login_url(cx: &Cx, next: Option<&str>) -> Result<Option<String>> {
+    let Some(auth) = auth_url(cx).await? else {
+        return Ok(None);
+    };
+    let public = &context::<Web>(cx).state.config().public_url;
+    let back = format!("{public}{}", next.unwrap_or("/"));
+    Ok(Some(format!("{auth}/login?return_to={}", api::enc(&back))))
 }
 
 /// The signed-in viewer, or a `303` to `/login?next=<this page>`.
@@ -86,9 +193,20 @@ struct SignInQuery {
 /// A `303` for a signed-in visitor; fails when the API does.
 pub(crate) async fn leave_sign_in_pages(cx: &Cx) -> Result<()> {
     let query = topcoat::router::query_params::<SignInQuery>(cx)?;
-    if query.add.is_none() && me(cx).await?.is_some() {
-        let target = next::safe_next(query.next.as_deref()).unwrap_or_else(|| "/".to_owned());
-        return Err(see_other(target).into());
+    let next = next::safe_next(query.next.as_deref());
+    // In central mode there is nothing to add: one session at the account service holds every
+    // profile, and its sign-in page is the only one.
+    let central = auth_url(cx).await?.is_some();
+    if (query.add.is_none() || central) && me(cx).await?.is_some() {
+        return Err(see_other(next.unwrap_or_else(|| "/".to_owned())).into());
+    }
+    if central {
+        if needs_profile(cx).await? {
+            return Err(see_other("/profiles/new").into());
+        }
+        if let Some(login) = central_login_url(cx, next.as_deref()).await? {
+            return Err(see_other(login).into());
+        }
     }
     Ok(())
 }

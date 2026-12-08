@@ -5,6 +5,7 @@ pub(crate) mod flows;
 pub(crate) mod landing;
 pub(crate) mod language_picker;
 pub(crate) mod login;
+pub(crate) mod profile;
 pub(crate) mod signup;
 
 use topcoat::{Result, context::Cx, router::query_params};
@@ -68,7 +69,7 @@ pub(crate) fn ask(cx: &Cx) -> Result<AuthAsk> {
 
 #[cfg(test)]
 mod test {
-    use tuita_server::dto::InstanceStats;
+    use tuita_server::dto::{AuthKind, InstanceStats};
 
     use super::*;
 
@@ -86,6 +87,8 @@ mod test {
             source_url: None,
             max_video_mb: 0,
             detected_language: "en".to_owned(),
+            auth_mode: AuthKind::Local,
+            auth_url: None,
             stats: InstanceStats { users: 0, posts: 0 },
         }
     }

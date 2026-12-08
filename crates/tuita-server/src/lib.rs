@@ -53,7 +53,7 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
-pub use config::{Config, ConfigError, LogFormat};
+pub use config::{AuthMode, CentralAuth, Config, ConfigError, LogFormat};
 pub use error::AppError;
 pub use state::AppState;
 pub use storage::{S3, S3Credentials, Storage};

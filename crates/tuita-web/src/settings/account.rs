@@ -12,7 +12,11 @@ use crate::{
     fmt,
     l10n::t,
     post::rich_text::user_name,
-    settings::{card::setting_card, page::settings_page, password_form::password_form},
+    session,
+    settings::{
+        card::setting_card, managed::managed_card, page::settings_page,
+        password_form::password_form,
+    },
     shell::parts::account_avatar,
 };
 
@@ -27,6 +31,7 @@ pub(crate) async fn account(cx: &Cx, me: &MeDto) -> Result<impl View> {
     .resolve(cx)
     .into_owned();
     let title = t!(settings_account).resolve(cx).into_owned();
+    let central = session::auth_url(cx).await?.map(str::to_owned);
     Ok(view! {
         settings_page(
             title: &title,
@@ -60,7 +65,11 @@ pub(crate) async fn account(cx: &Cx, me: &MeDto) -> Result<impl View> {
                     (t!(settings_account_edit))
                 </a>
             )
-            password_form()
+            if let Some(url) = &central {
+                managed_card(auth_url: url)
+            } else {
+                password_form()
+            }
         )
     })
 }

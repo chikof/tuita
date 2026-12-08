@@ -1,5 +1,5 @@
 //! `/tokens`: personal API tokens for scripts and bots. Cookie-only: the bearer gate refuses
-//! these paths, and `session_id()` refuses again.
+//! these paths, and `require_session()` refuses again.
 
 use axum::extract::{Path, State};
 use axum::routing::{delete, get};
@@ -23,7 +23,7 @@ async fn list(
     State(state): State<AppState>,
     CurrentUser(auth): CurrentUser,
 ) -> Result<Json<Vec<TokenDto>>, AppError> {
-    auth.session_id()?;
+    auth.require_session()?;
     Ok(Json(tokens::list(state.db(), auth.user.id).await?))
 }
 
@@ -32,7 +32,7 @@ async fn create(
     CurrentUser(auth): CurrentUser,
     ApiJson(body): ApiJson<CreateTokenRequest>,
 ) -> Result<Json<CreatedTokenDto>, AppError> {
-    auth.session_id()?;
+    auth.require_session()?;
     state.limits().check_token_create(auth.user.id)?;
     let name = text_field(&body.name, "Name", 1, 40)?;
     let mut scopes: Vec<TokenScope> = Vec::new();
@@ -54,7 +54,7 @@ async fn remove(
     CurrentUser(auth): CurrentUser,
     Path(id): Path<String>,
 ) -> Result<Json<OkDto>, AppError> {
-    auth.session_id()?;
+    auth.require_session()?;
     let id = parse_id(&id, "Token not found.")?;
     if !tokens::delete(state.db(), auth.user.id, id).await? {
         return Err(AppError::Missing("Token not found."));

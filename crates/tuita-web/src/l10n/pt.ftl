@@ -1601,3 +1601,10 @@ embed_likes =
         [one] { $compact } curtida
        *[other] { $compact } curtidas
     }
+
+## central-auth
+profile_new = Novo perfil
+profile_new_sub = Você está conectado à sua conta. Escolha um identificador e um nome para o seu perfil nesta instância.
+profile_create = Criar perfil
+settings_central_desc = Sua senha, suas chaves de acesso e seus dispositivos conectados pertencem à sua conta, não a esta instância.
+settings_central_link = Gerenciar sua conta

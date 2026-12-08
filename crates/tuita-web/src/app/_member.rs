@@ -52,6 +52,9 @@ async fn member_guard(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
     if session::me(cx).await?.is_some() {
         return next.run(cx, body).await;
     }
+    if session::needs_profile(cx).await? {
+        return Err(see_other("/profiles/new").into());
+    }
     let (path, query) = {
         let uri = uri(cx);
         (uri.path().to_owned(), uri.query().map(str::to_owned))

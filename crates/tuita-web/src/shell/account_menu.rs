@@ -13,7 +13,7 @@ use crate::{
     icons::Icon,
     l10n::t,
     post::rich_text::emote_text,
-    session::Viewer,
+    session::{self, Viewer},
     shell::parts::account_avatar,
     ui::{icon::icon, popover::popover},
 };
@@ -48,7 +48,14 @@ pub(crate) async fn account_menu(
         .collect::<Vec<_>>()
         .join(" ");
     let can_add = accounts.accounts.len() < usize::from(accounts.max);
-    let several = accounts.accounts.len() > 1;
+    // Central mode: one session holds every profile, so there is nothing to sign out of everywhere.
+    let central = session::auth_url(cx).await?.is_some();
+    let several = accounts.accounts.len() > 1 && !central;
+    let add_href = if central {
+        "/profiles/new"
+    } else {
+        "/login?add=1"
+    };
     let rows: Vec<_> = accounts
         .accounts
         .iter()
@@ -158,8 +165,12 @@ pub(crate) async fn account_menu(
                     }
                     <hr>
                     if can_add {
-                        <a class="row plain" href="/login?add=1">
-                            (t!(account_add_existing))
+                        <a class="row plain" href=(add_href)>
+                            if central {
+                                (t!(profile_new))
+                            } else {
+                                (t!(account_add_existing))
+                            }
                         </a>
                     }
                     <button

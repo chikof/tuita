@@ -42,6 +42,45 @@ const _: () = assert!(std::mem::size_of::<ConfigError>() == 32);
 const _: () =
     assert!(std::mem::size_of::<Option<ConfigError>>() == std::mem::size_of::<ConfigError>());
 
+/// Where accounts and sessions come from.
+///
+/// `Local` is the self-hosted default: this server keeps the passwords, passkeys and sessions.
+/// `Central` hands sign-in to the central account service, see [`CentralAuth`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AuthMode {
+    /// Accounts and sessions live in this server's database.
+    Local,
+    /// Accounts and sessions come from the central account service.
+    Central(Box<CentralAuth>),
+}
+// 8: a box pointer, whose null is `Local`. Nothing is left over for an `Option`.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<AuthMode>() == 8);
+
+/// How this server talks to the central account service (`AUTH_MODE=central`).
+#[derive(Clone, PartialEq, Eq)]
+pub struct CentralAuth {
+    /// Origin of the account service, without a trailing slash: `https://auth.example.com`.
+    pub url: Box<str>,
+    /// This server's client id at the account service.
+    pub client_id: Box<str>,
+    /// This server's client secret.
+    pub client_secret: Box<str>,
+    /// The `Domain` of the shared `auth_session` cookie, without a leading dot.
+    pub cookie_domain: Box<str>,
+}
+
+impl std::fmt::Debug for CentralAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CentralAuth")
+            .field("url", &self.url)
+            .field("client_id", &self.client_id)
+            .field("client_secret", &"<redacted>")
+            .field("cookie_domain", &self.cookie_domain)
+            .finish()
+    }
+}
+
 const DEFAULT_TIMEOUT_SECS: NonZeroU16 = NonZeroU16::new(30).expect("30 is not zero");
 const DEFAULT_MAX_VIDEO_MB: NonZeroU16 = NonZeroU16::new(50).expect("50 is not zero");
 
@@ -71,6 +110,10 @@ const DEFAULT_MAX_VIDEO_MB: NonZeroU16 = NonZeroU16::new(50).expect("50 is not z
 /// | `FEDERATION_ALLOW_PRIVATE_NETS` | `false` | Let federation fetches reach loopback and private addresses. Development and tests only. |
 /// | `SOURCE_URL` | unset | AGPL source link shown to users. |
 /// | `MESSAGES_E2EE_REQUIRED` | `true` | Direct messages between local accounts must be end-to-end encrypted. `false` lets two local accounts exchange plaintext until both have a message key. |
+/// | `AUTH_MODE` | `local` | `local` keeps accounts and sessions here; `central` signs in through the central account service. |
+/// | `AUTH_URL` | required for `central` | Origin of the account service. |
+/// | `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | required for `central` | This server's first-party client at the account service. |
+/// | `AUTH_COOKIE_DOMAIN` | required for `central` | `Domain` of the shared `auth_session` cookie. |
 /// | `SECRET_KEY` | unset | 32 bytes as 64 hex characters or standard base64. Encrypts the ActivityPub signing keys in the database (AES-256-GCM); plaintext rows are sealed at startup. Once set, keep it: without it the sealed keys cannot be read. |
 #[allow(
     clippy::struct_excessive_bools,
@@ -110,13 +153,15 @@ pub struct Config {
     /// Direct messages between local accounts must be sealed; `false` allows plaintext while one
     /// side has no message key.
     pub messages_e2ee_required: bool,
+    /// Where accounts and sessions come from (`AUTH_MODE`).
+    pub auth_mode: AuthMode,
     /// Key that seals the ActivityPub signing keys at rest (`SECRET_KEY`); `None` stores them
     /// as plaintext.
     pub(crate) secret_key: Option<Box<SecretKey>>,
 }
-// 144: SocketAddr (32) + five boxed str/path fields (5 × 16) + Storage (8, a boxed S3 whose null is `Local`) + Option<Box<SecretKey>> (8, null niche) + two NonZeroU16 + LogFormat + five bools, padded to 8.
+// 152: SocketAddr (32) + five boxed str/path fields (5 × 16) + Storage (8, a boxed S3 whose null is `Local`) + AuthMode (8, a boxed CentralAuth whose null is `Local`) + Option<Box<SecretKey>> (8, null niche) + two NonZeroU16 + LogFormat + five bools, padded to 8.
 #[cfg(target_pointer_width = "64")]
-const _: () = assert!(std::mem::size_of::<Config>() == 144);
+const _: () = assert!(std::mem::size_of::<Config>() == 152);
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(std::mem::size_of::<Option<Config>>() == std::mem::size_of::<Config>());
 
@@ -187,13 +232,15 @@ impl Config {
         };
 
         let public_url = get("PUBLIC_URL").unwrap_or_else(|| "http://127.0.0.1:8080".to_owned());
-        let public_url = parse_origin(&public_url)?;
+        let public_url = parse_origin("PUBLIC_URL", &public_url)?;
         let https = public_url.starts_with("https://");
 
         let max_video_mb = match get("MAX_VIDEO_MB") {
             None => DEFAULT_MAX_VIDEO_MB,
             Some(raw) => parse_bounded("MAX_VIDEO_MB", &raw, 1024)?,
         };
+
+        let auth_mode = parse_auth_mode(&get)?;
 
         Ok(Self {
             bind_addr,
@@ -223,6 +270,7 @@ impl Config {
                 get("MESSAGES_E2EE_REQUIRED"),
                 true,
             )?,
+            auth_mode,
             secret_key: get("SECRET_KEY")
                 .map(|raw| {
                     SecretKey::parse(&raw).map(Box::new).ok_or_else(|| {
@@ -280,20 +328,59 @@ pub(crate) fn parse_bool(
     }
 }
 
-/// Parses `PUBLIC_URL` into a bare origin like `https://example.com:8443`.
-fn parse_origin(raw: &str) -> Result<Box<str>, ConfigError> {
+/// Parses the URL in `var` into a bare origin like `https://example.com:8443`.
+fn parse_origin(var: &'static str, raw: &str) -> Result<Box<str>, ConfigError> {
     let url = Url::parse(raw.trim())
-        .map_err(|err| invalid("PUBLIC_URL", &format!("{raw:?} is not a URL ({err})")))?;
+        .map_err(|err| invalid(var, &format!("{raw:?} is not a URL ({err})")))?;
     if !matches!(url.scheme(), "http" | "https") {
-        return Err(invalid("PUBLIC_URL", "must start with http:// or https://"));
+        return Err(invalid(var, "must start with http:// or https://"));
     }
     if url.host_str().is_none() || url.path() != "/" || url.query().is_some() {
         return Err(invalid(
-            "PUBLIC_URL",
+            var,
             &format!("{raw:?} must be an origin like https://example.com, without a path"),
         ));
     }
     Ok(url.origin().ascii_serialization().into())
+}
+
+/// Reads `AUTH_MODE` and, for `central`, the four `AUTH_*` variables it needs.
+fn parse_auth_mode(get: &impl Fn(&str) -> Option<String>) -> Result<AuthMode, ConfigError> {
+    match get("AUTH_MODE")
+        .map(|raw| raw.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        None | Some("local") => return Ok(AuthMode::Local),
+        Some("central") => {}
+        Some(other) => {
+            return Err(invalid(
+                "AUTH_MODE",
+                &format!("{other:?} is not `local` or `central`"),
+            ));
+        }
+    }
+    let need = |var: &'static str| get(var).ok_or_else(|| invalid(var, "not set"));
+    let url = parse_origin("AUTH_URL", &need("AUTH_URL")?)?;
+    let client_id = need("AUTH_CLIENT_ID")?;
+    let client_secret = need("AUTH_CLIENT_SECRET")?;
+    let cookie_domain = need("AUTH_COOKIE_DOMAIN")?;
+    let cookie_domain = cookie_domain.trim().trim_start_matches('.');
+    if cookie_domain.is_empty()
+        || !cookie_domain
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+    {
+        return Err(invalid(
+            "AUTH_COOKIE_DOMAIN",
+            "must be a domain name like example.com",
+        ));
+    }
+    Ok(AuthMode::Central(Box::new(CentralAuth {
+        url,
+        client_id: client_id.trim().into(),
+        client_secret: client_secret.trim().into(),
+        cookie_domain: cookie_domain.into(),
+    })))
 }
 
 #[cfg(test)]
@@ -335,6 +422,7 @@ mod test {
                 federation_allow_private_nets: false,
                 source_url: None,
                 messages_e2ee_required: true,
+                auth_mode: AuthMode::Local,
                 secret_key: None,
             })
         );
@@ -409,6 +497,88 @@ mod test {
                 "{err}"
             );
         }
+    }
+
+    const CENTRAL: [(&str, &str); 5] = [
+        ("AUTH_MODE", "central"),
+        ("AUTH_URL", "https://auth.example.com/"),
+        ("AUTH_CLIENT_ID", "tuita"),
+        ("AUTH_CLIENT_SECRET", "ocs_s3cret"),
+        ("AUTH_COOKIE_DOMAIN", ".example.com"),
+    ];
+
+    /// `CENTRAL` without the variable `unset`.
+    fn central(unset: &str) -> Result<Config, ConfigError> {
+        let vars: Vec<(&str, &str)> = CENTRAL
+            .iter()
+            .copied()
+            .filter(|(var, _)| *var != unset)
+            .collect();
+        config(&vars)
+    }
+
+    #[test]
+    fn auth_mode_is_local_by_default() {
+        assert_eq!(config(&[]).expect("defaults").auth_mode, AuthMode::Local);
+        let explicit = config(&[("AUTH_MODE", "Local")]).expect("local");
+        assert_eq!(
+            explicit.auth_mode,
+            AuthMode::Local,
+            "AUTH_* mean nothing for local"
+        );
+    }
+
+    #[test]
+    fn central_mode_reads_the_service_settings() {
+        let parsed = central("").expect("central config");
+        assert_eq!(
+            parsed.auth_mode,
+            AuthMode::Central(Box::new(CentralAuth {
+                url: "https://auth.example.com".into(),
+                client_id: "tuita".into(),
+                client_secret: "ocs_s3cret".into(),
+                cookie_domain: "example.com".into(),
+            }))
+        );
+    }
+
+    #[test]
+    fn central_mode_names_the_missing_variable() {
+        for var in [
+            "AUTH_URL",
+            "AUTH_CLIENT_ID",
+            "AUTH_CLIENT_SECRET",
+            "AUTH_COOKIE_DOMAIN",
+        ] {
+            let err = central(var).expect_err("a missing variable is an error");
+            assert_eq!(err.to_string(), format!("invalid {var}: not set"));
+        }
+    }
+
+    #[test]
+    fn auth_mode_errors_name_the_variable() {
+        let bad_mode = config(&[("AUTH_MODE", "federated")]).expect_err("unknown mode");
+        assert_eq!(bad_mode.var, "AUTH_MODE");
+        for (var, value) in [
+            ("AUTH_URL", "auth.example.com"),
+            ("AUTH_URL", "https://auth.example.com/sub"),
+            ("AUTH_COOKIE_DOMAIN", "exa mple.com"),
+            ("AUTH_COOKIE_DOMAIN", "."),
+        ] {
+            let vars: Vec<(&str, &str)> = CENTRAL
+                .iter()
+                .map(|&(key, old)| (key, if key == var { value } else { old }))
+                .collect();
+            let err = config(&vars).expect_err("value must be rejected");
+            assert_eq!(err.var, var, "{var}={value}");
+        }
+    }
+
+    #[test]
+    fn the_client_secret_is_redacted_in_debug() {
+        let shown = format!("{:?}", central("").expect("central config"));
+        assert!(!shown.contains("ocs_s3cret"), "{shown}");
+        assert!(shown.contains("auth.example.com"), "{shown}");
     }
 
     const S3_KEYS: [(&str, &str); 4] = [

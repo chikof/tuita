@@ -586,6 +586,27 @@ pub struct SwitchRequest {
     pub id: Uuid,
 }
 
+/// `GET /profiles` (central auth mode): the profiles of the signed-in account.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfilesDto {
+    /// The profiles, oldest first.
+    pub items: Vec<UserDto>,
+}
+
+/// `POST /profiles` (central auth mode).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateProfileRequest {
+    /// The wanted handle, 3 to 15 letters, digits or underscores.
+    pub handle: String,
+    /// The display name, 1 to 50 characters.
+    pub display_name: String,
+    /// The invite code, when the instance is invite-only.
+    #[serde(default)]
+    pub invite: Option<String>,
+}
+
 /// `PATCH /me`: only the fields present change.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -685,6 +706,16 @@ pub struct InstanceStats {
     pub posts: i64,
 }
 
+/// Where an instance's accounts come from, as the web client needs to know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AuthKind {
+    /// Sign-up, sign-in, passwords and passkeys live on this instance.
+    Local,
+    /// Sign-in is the central account service's; this instance only keeps profiles.
+    Central,
+}
+
 /// `GET /instance`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -713,6 +744,10 @@ pub struct InstanceDto {
     pub max_video_mb: u16,
     /// The interface language to suggest before sign-in: one of `en pl de es fr pt uk it nl tr cs ja`.
     pub detected_language: String,
+    /// `local` or `central`: where accounts come from.
+    pub auth_mode: AuthKind,
+    /// Origin of the account service in `central` mode, else `null`.
+    pub auth_url: Option<String>,
     /// Totals.
     pub stats: InstanceStats,
 }

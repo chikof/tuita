@@ -1689,3 +1689,10 @@ embed_likes =
         [many] { $compact } lajku
        *[other] { $compact } lajků
     }
+
+## central-auth
+profile_new = Nový profil
+profile_new_sub = Jste přihlášeni ke svému účtu. Vyberte si pro svůj profil na této instanci přezdívku a jméno.
+profile_create = Vytvořit profil
+settings_central_desc = Vaše heslo, klíče a přihlášená zařízení patří k vašemu účtu, ne k této instanci.
+settings_central_link = Spravovat účet

@@ -1566,3 +1566,10 @@ embed_likes =
     { $count ->
        *[other] いいね{ $compact }件
     }
+
+## central-auth
+profile_new = 新しいプロフィール
+profile_new_sub = アカウントにログインしています。このインスタンスでのプロフィールのハンドルと名前を選んでください。
+profile_create = プロフィールを作成
+settings_central_desc = パスワード、パスキー、ログイン中の端末は、このインスタンスではなくアカウントに属します。
+settings_central_link = アカウントを管理

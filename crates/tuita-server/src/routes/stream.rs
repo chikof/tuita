@@ -6,6 +6,7 @@ use std::time::Duration;
 use axum::Extension;
 use axum::Router;
 use axum::extract::State;
+use axum::http::HeaderMap;
 use axum::http::header::{CACHE_CONTROL, HeaderName};
 use axum::response::IntoResponse;
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -17,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::auth::bearer::TokenAuth;
-use crate::auth::{Credential, CurrentUser};
+use crate::auth::{Credential, CurrentUser, central};
 use crate::db::{notifications, sessions, tokens};
 use crate::dto::{StreamEvent, TokenScope};
 use crate::error::AppError;
@@ -28,11 +29,20 @@ const RETRY: Duration = Duration::from_secs(5);
 /// Gap between keep-alive comments, under the usual proxy idle timeout.
 const KEEP_ALIVE: Duration = Duration::from_secs(25);
 
-/// Whether the session or token an open stream started with still works.
-async fn credential_is_live(db: &sqlx::PgPool, credential: Credential) -> Result<bool, AppError> {
-    match credential {
-        Credential::Session(id) => sessions::is_live(db, id).await,
-        Credential::Token(id) => tokens::is_live(db, id).await,
+/// Whether the session or token an open stream started with still works. A central session is
+/// the `auth_session` token `central_token`, which the account service vouches for.
+async fn credential_is_live(
+    state: &AppState,
+    credential: Credential,
+    central_token: Option<&str>,
+) -> Result<bool, AppError> {
+    match (credential, central_token, state.central()) {
+        (Credential::Central(_), Some(token), Some(client)) => {
+            Ok(client.introspect(token).await?.is_some())
+        }
+        (Credential::Central(_), _, _) => Ok(false),
+        (Credential::Session(id), _, _) => sessions::is_live(state.db(), id).await,
+        (Credential::Token(id), _, _) => tokens::is_live(state.db(), id).await,
     }
 }
 
@@ -53,6 +63,7 @@ fn frame(event: &StreamEvent) -> Option<Event> {
 async fn stream(
     State(state): State<AppState>,
     CurrentUser(auth): CurrentUser,
+    headers: HeaderMap,
     token: Option<Extension<TokenAuth>>,
 ) -> Result<impl IntoResponse, AppError> {
     let messages =
@@ -65,6 +76,10 @@ async fn stream(
         .chain(frame(&StreamEvent::Badges(counts)))
         .map(Ok)
         .collect();
+    let central_token = match auth.credential {
+        Credential::Central(_) => central::session_token(&headers).map(str::to_owned),
+        _ => None,
+    };
     let (stream_id, evicted) = state.hub().open_stream(user);
     let open = Open {
         state,
@@ -72,6 +87,7 @@ async fn stream(
         stream_id,
         evicted,
         credential: auth.credential,
+        central_token,
         messages,
         staff: auth.user.is_staff(),
     };
@@ -93,6 +109,8 @@ struct Open {
     stream_id: u64,
     evicted: CancellationToken,
     credential: Credential,
+    /// The `auth_session` token of a central-mode session, which is re-checked at the account service.
+    central_token: Option<String>,
     messages: bool,
     staff: bool,
 }
@@ -120,7 +138,7 @@ fn live(
                     () = open.state.shutdown().cancelled() => return None,
                     () = open.evicted.cancelled() => return None,
                     _ = recheck.tick() => {
-                        match credential_is_live(open.state.db(), open.credential).await {
+                        match credential_is_live(&open.state, open.credential, open.central_token.as_deref()).await {
                             Ok(true) => continue,
                             Ok(false) => return None,
                             Err(err) => {

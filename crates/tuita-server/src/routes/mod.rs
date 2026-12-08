@@ -22,6 +22,7 @@ mod messages;
 mod notifications;
 mod passkeys;
 mod posts;
+mod profiles;
 mod reports;
 mod rss;
 mod scheduled;
@@ -50,13 +51,22 @@ const MAX_BODY_BYTES: usize = 1024 * 1024;
 /// The `/api/v1` router: every API route behind the CSRF guard, with JSON 404 and 405 answers.
 /// It holds tuita's own routes and the Mastodon v1 routes.
 pub(crate) fn api(state: &AppState) -> Router<AppState> {
+    // In central mode the account service owns sign-up, sign-in, passwords, passkeys, the
+    // account switcher and login sessions. Their routes are not mounted, so they answer the JSON
+    // 404; `profiles` takes their place.
+    let central = state.central().is_some();
+    let accounts = if central {
+        profiles::router()
+    } else {
+        auth::router().merge(passkeys::router())
+    };
     // Routes that take a body larger than JSON set their own `DefaultBodyLimit`, which wins
     // over this one because it sits closer to the handler.
     guarded(
         Router::new()
             .merge(instance::router())
-            .merge(auth::router())
-            .merge(me::router())
+            .merge(accounts)
+            .merge(me::router(central))
             .merge(posts::router())
             .merge(timelines::router())
             .merge(users::router())
@@ -74,7 +84,6 @@ pub(crate) fn api(state: &AppState) -> Router<AppState> {
             .merge(affiliations::router())
             .merge(emojis::router())
             .merge(embed::router())
-            .merge(passkeys::router())
             .merge(ap::api_router())
             .merge(federation_admin::router())
             .merge(mastodon::router()),

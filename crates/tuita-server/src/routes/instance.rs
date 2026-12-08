@@ -9,9 +9,10 @@ use axum::{Extension, Json, Router};
 use serde_json::Value;
 use tuita_core::locale::detect_language;
 
+use crate::config::AuthMode;
 use crate::db::sessions::ClientMeta;
 use crate::db::{announcements, settings};
-use crate::dto::{AnnouncementDto, InstanceDto, InstanceStats};
+use crate::dto::{AnnouncementDto, AuthKind, InstanceDto, InstanceStats};
 use crate::error::AppError;
 use crate::mastodon::{self, instance::registrations_open};
 use crate::state::AppState;
@@ -47,6 +48,10 @@ async fn instance(
     .fetch_one(state.db())
     .await?;
     let registrations_open = registrations_open(&state, settings.signups).await?;
+    let (auth_mode, auth_url) = match &config.auth_mode {
+        AuthMode::Local => (AuthKind::Local, None),
+        AuthMode::Central(central) => (AuthKind::Central, Some(central.url.to_string())),
+    };
     let dto = InstanceDto {
         name: settings.name,
         description: settings.description,
@@ -60,6 +65,8 @@ async fn instance(
         source_url: config.source_url.as_deref().map(str::to_owned),
         max_video_mb: config.max_video_mb.get(),
         stats: InstanceStats { users, posts },
+        auth_mode,
+        auth_url,
         detected_language: detect_language(
             meta.country.as_deref(),
             headers

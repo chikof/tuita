@@ -20,7 +20,7 @@ use crate::dto::{
 use crate::error::AppError;
 use crate::state::AppState;
 
-const SHAPES: [AvatarShape; 4] = [
+pub(super) const SHAPES: [AvatarShape; 4] = [
     AvatarShape::Square,
     AvatarShape::Circle,
     AvatarShape::Squircle,
@@ -65,26 +65,7 @@ async fn signup(
         None
     };
 
-    let filter = settings::content_filter(db).await?;
-    let handle = parse_handle(&body.handle)
-        .map_err(|err| AppError::bad_request(err.user_message()))?
-        .to_string();
-    if filter.is_reserved(&handle) {
-        return Err(AppError::bad_request(
-            "That handle is reserved. Please pick another.",
-        ));
-    }
-    if filter.blocks_handle(&handle) {
-        return Err(AppError::bad_request(
-            "That handle isn\u{2019}t allowed. Please pick another.",
-        ));
-    }
-    let display_name = text_field(&body.display_name, "Name", 1, 50)?;
-    if filter.blocks_text(&display_name) {
-        return Err(AppError::bad_request(
-            "That display name isn\u{2019}t allowed. Please pick another.",
-        ));
-    }
+    let (handle, display_name) = checked_names(db, &body.handle, &body.display_name).await?;
     password::validate(&body.password)?;
     if !body.accept_terms {
         return Err(AppError::bad_request(
@@ -108,7 +89,8 @@ async fn signup(
         accounts::NewUser {
             handle,
             display_name,
-            password_hash,
+            password_hash: Some(password_hash),
+            auth_account_id: None,
             avatar_shape: SHAPES[rand::random_range(0..SHAPES.len())],
             language,
             invite,
@@ -126,8 +108,41 @@ async fn signup(
     Ok((cookies, Json(reply)).into_response())
 }
 
+/// The handle and display name of a new account, once they pass the handle rules and the content
+/// filter. Sign-up and the central profile form share the rules.
+pub(super) async fn checked_names(
+    db: &sqlx::PgPool,
+    handle: &str,
+    display_name: &str,
+) -> Result<(String, String), AppError> {
+    let filter = settings::content_filter(db).await?;
+    let handle = parse_handle(handle)
+        .map_err(|err| AppError::bad_request(err.user_message()))?
+        .to_string();
+    if filter.is_reserved(&handle) {
+        return Err(AppError::bad_request(
+            "That handle is reserved. Please pick another.",
+        ));
+    }
+    if filter.blocks_handle(&handle) {
+        return Err(AppError::bad_request(
+            "That handle isn\u{2019}t allowed. Please pick another.",
+        ));
+    }
+    let display_name = text_field(display_name, "Name", 1, 50)?;
+    if filter.blocks_text(&display_name) {
+        return Err(AppError::bad_request(
+            "That display name isn\u{2019}t allowed. Please pick another.",
+        ));
+    }
+    Ok((handle, display_name))
+}
+
 /// The normalised invite code of a sign-up in invite-only mode, once it checks out.
-async fn usable_invite(db: &sqlx::PgPool, sent: Option<&str>) -> Result<String, AppError> {
+pub(super) async fn usable_invite(
+    db: &sqlx::PgPool,
+    sent: Option<&str>,
+) -> Result<String, AppError> {
     let sent = sent.unwrap_or_default().trim();
     if sent.is_empty() {
         return Err(AppError::forbidden(

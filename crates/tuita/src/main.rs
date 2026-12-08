@@ -108,6 +108,7 @@ async fn run() -> Result<()> {
         }
         Command::Admin { action } => {
             if let Some((command, handle)) = action.account() {
+                admin::check_mode(&config, command)?;
                 admin::apply(&db, command, handle).await?;
                 let handle = handle.strip_prefix('@').unwrap_or(handle);
                 println!("Done: {} @{handle}", command.name());

@@ -1601,3 +1601,10 @@ embed_likes =
         [one] { $compact } beğeni
        *[other] { $compact } beğeni
     }
+
+## central-auth
+profile_new = Yeni profil
+profile_new_sub = Hesabınızda oturum açtınız. Bu örnekteki profiliniz için bir kullanıcı adı ve bir ad seçin.
+profile_create = Profil oluştur
+settings_central_desc = Parolanız, geçiş anahtarlarınız ve oturum açık cihazlarınız bu örneğe değil hesabınıza aittir.
+settings_central_link = Hesabınızı yönetin

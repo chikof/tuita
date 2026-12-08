@@ -2,8 +2,8 @@
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use axum::http::header::CONTENT_DISPOSITION;
-use axum::response::{IntoResponse as _, Response};
+use axum::http::header::{CONTENT_DISPOSITION, SET_COOKIE};
+use axum::response::{AppendHeaders, IntoResponse as _, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use serde_json::json;
@@ -30,11 +30,17 @@ const MAX_MUTED_WORDS: usize = 100;
 /// Longest muted word, in characters.
 const MAX_MUTED_WORD_LEN: usize = 40;
 
-pub(super) fn router() -> Router<AppState> {
-    Router::new()
+/// The routes of the signed-in account. `central` leaves out the password and the login sessions,
+/// which the account service owns.
+pub(super) fn router(central: bool) -> Router<AppState> {
+    let router = Router::new()
         .route("/me", get(me).patch(patch_me).delete(delete_me))
         .route("/me/bot", patch(patch_bot))
-        .route("/me/export", get(export_data))
+        .route("/me/export", get(export_data));
+    if central {
+        return router;
+    }
+    router
         .route("/me/password", post(change_password))
         .route("/me/sessions", get(list_sessions).delete(revoke_others))
         .route("/me/sessions/{id}", delete(revoke_one))
@@ -78,10 +84,21 @@ async fn delete_me(
     headers: HeaderMap,
     ApiJson(body): ApiJson<DeleteAccountRequest>,
 ) -> Result<Response, AppError> {
-    if !password::verify(body.password, auth.user.password_hash.clone()).await {
+    let central = state.central().is_some();
+    // A central profile has no password; the account service signed the person in.
+    if !central && !password::verify(body.password, auth.user.password_hash.clone()).await {
         return Err(AppError::forbidden("Wrong password."));
     }
     deletion::delete_local_account(state.db(), state.config(), &auth.user).await?;
+    if central {
+        // The account and its other profiles stay signed in; only the active-profile cookie goes.
+        let cookie = crate::auth::central::profile_cookie(state.config(), None);
+        return Ok((
+            AppendHeaders([(SET_COOKIE, cookie)]),
+            Json(OkDto { ok: true }),
+        )
+            .into_response());
+    }
     // The account's sessions are gone; this drops their cookies and keeps other signed-in accounts.
     let tokens = Tokens::from_headers(&headers);
     let (_, cookies) = auth::end_session(state.db(), state.config(), &tokens, false).await?;

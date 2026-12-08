@@ -14,7 +14,7 @@ use crate::{
     l10n::t,
     paths,
     post::rich_text::emote_text,
-    session::{Viewer, is_staff},
+    session::{self, Viewer, is_staff},
     shell::{
         parts::{account_avatar, nav_button},
         top_bar::DRAWER,
@@ -59,7 +59,14 @@ pub(crate) async fn drawer(
         .collect::<Vec<_>>()
         .join(" ");
     let can_add = viewer.accounts.accounts.len() < usize::from(viewer.accounts.max);
-    let several = viewer.accounts.accounts.len() > 1;
+    // Central mode: one session holds every profile, so there is nothing to sign out of everywhere.
+    let central = session::auth_url(cx).await?.is_some();
+    let several = viewer.accounts.accounts.len() > 1 && !central;
+    let add_href = if central {
+        "/profiles/new"
+    } else {
+        "/login?add=1"
+    };
     let close = t!(close).resolve(cx).into_owned();
     let logout = t!(account_logout, handle: format!("@{}", me.handle))
         .resolve(cx)
@@ -169,9 +176,13 @@ pub(crate) async fn drawer(
                 <div class="foot">
                     if can_add {
                         nav_button(
-                            href: "/login?add=1",
+                            href: add_href,
                             variant: ButtonVariant::Outline,
-                            (t!(account_add_existing))
+                            if central {
+                                (t!(profile_new))
+                            } else {
+                                (t!(account_add_existing))
+                            }
                         )
                     }
                     button(

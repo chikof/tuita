@@ -5,8 +5,12 @@
 //! and `tuita_accounts` up to four more, joined with `.`. Only the SHA-256 of a token is stored
 //! (see [`crate::db::sessions`]). The account switcher adds an account's token to
 //! `tuita_accounts` and switches by moving a token into `tuita_session`.
+//!
+//! In central mode (`AUTH_MODE=central`) none of that applies: the account service's `auth_session`
+//! cookie identifies the account and `tuita_profile` picks one of its profiles, see [`central`].
 
 pub mod bearer;
+pub mod central;
 pub mod csrf;
 mod extract;
 pub mod passkey;

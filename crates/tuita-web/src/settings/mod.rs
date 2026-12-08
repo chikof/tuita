@@ -19,6 +19,7 @@ pub(crate) mod image_field;
 pub(crate) mod index;
 pub(crate) mod ink_picker;
 pub(crate) mod language;
+pub(crate) mod managed;
 pub(crate) mod muted_words;
 pub(crate) mod notifications;
 pub(crate) mod page;
@@ -162,6 +163,7 @@ impl FromStr for Section {
 #[component]
 pub(crate) async fn section_page(cx: &Cx, section: Section) -> Result<impl View> {
     let me = &session::member(cx).await?.me;
+    let central = session::auth_url(cx).await?.map(str::to_owned);
     Ok(view! {
         match section {
             Section::Account => {
@@ -183,10 +185,18 @@ pub(crate) async fn section_page(cx: &Cx, section: Section) -> Result<impl View>
                 notifications::notifications(me: me)
             }
             Section::Devices => {
-                sessions::devices()
+                if let Some(url) = &central {
+                    managed::managed(title: Section::Devices.title(cx), auth_url: url)
+                } else {
+                    sessions::devices()
+                }
             }
             Section::Passkeys => {
-                passkeys::passkeys()
+                if let Some(url) = &central {
+                    managed::managed(title: Section::Passkeys.title(cx), auth_url: url)
+                } else {
+                    passkeys::passkeys()
+                }
             }
             Section::Affiliation => {
                 affiliation::affiliation()

@@ -1601,3 +1601,10 @@ embed_likes =
         [one] { $compact } j’aime
        *[other] { $compact } j’aime
     }
+
+## central-auth
+profile_new = Nouveau profil
+profile_new_sub = Vous êtes connecté à votre compte. Choisissez un identifiant et un nom pour votre profil sur cette instance.
+profile_create = Créer le profil
+settings_central_desc = Votre mot de passe, vos clés d’accès et vos appareils connectés appartiennent à votre compte, pas à cette instance.
+settings_central_link = Gérer votre compte

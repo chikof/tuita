@@ -90,17 +90,43 @@ pub(crate) async fn sign_out(cx: &Cx, all: bool) -> Result<Result<bool, String>>
         .map(|()| true))
 }
 
-/// `POST /accounts/switch`: makes another signed-in account the active one.
+/// `POST /accounts/switch` (central mode: `POST /profiles/switch`): makes another signed-in
+/// account, or another profile of the account, the active one.
 #[procedure]
 pub(crate) async fn switch_account(cx: &Cx, id: String) -> Result<Result<bool, String>> {
     let Ok(id) = id.parse::<Uuid>() else {
         return Ok(Err("Unknown account".to_owned()));
     };
-    Ok(
-        post_with_cookies(cx, "/accounts/switch", json!({ "id": id }))
-            .await
-            .map(|()| true),
-    )
+    let path = if crate::session::auth_url(cx).await?.is_some() {
+        "/profiles/switch"
+    } else {
+        "/accounts/switch"
+    };
+    Ok(post_with_cookies(cx, path, json!({ "id": id }))
+        .await
+        .map(|()| true))
+}
+
+/// `POST /profiles` (central mode): makes a profile for the signed-in account and switches to
+/// it. Answers the path to open next.
+#[procedure]
+pub(crate) async fn create_profile(
+    cx: &Cx,
+    handle: String,
+    display_name: String,
+    invite: String,
+) -> Result<Result<String, String>> {
+    let bare = handle.trim().trim_start_matches('@').to_owned();
+    let name = display_name.trim();
+    let invite = invite.trim();
+    let body = json!({
+        "handle": bare,
+        "displayName": if name.is_empty() { bare.as_str() } else { name },
+        "invite": if invite.is_empty() { None } else { Some(invite) },
+    });
+    Ok(post_with_cookies(cx, "/profiles", body)
+        .await
+        .map(|()| "/".to_owned()))
 }
 
 /// The language choice: saved on the account when signed in (`PATCH /me`), and in the

@@ -1601,3 +1601,10 @@ embed_likes =
         [one] { $compact } like
        *[other] { $compact } likes
     }
+
+## central-auth
+profile_new = New profile
+profile_new_sub = You are signed in to your account. Pick a handle and a name for your profile on this instance.
+profile_create = Create profile
+settings_central_desc = Your password, passkeys and signed-in devices belong to your account, not to this instance.
+settings_central_link = Manage your account

@@ -146,7 +146,7 @@ fn icon(config: &Config) -> String {
     format!("{}/icon-512.png", config.public_url)
 }
 
-/// Whether sign-ups are open right now: the mode says so, or no admin exists yet. The one
+/// Whether sign-ups are open right now: the mode says so, or no admin exists yet (local mode). The one
 /// connection it takes is back in the pool when it returns, so callers hold nothing while it waits.
 pub(crate) async fn registrations_open(
     state: &AppState,
@@ -154,6 +154,10 @@ pub(crate) async fn registrations_open(
 ) -> Result<bool, AppError> {
     if signups == SignupsMode::Open {
         return Ok(true);
+    }
+    // Central mode has no first-account bootstrap: admins come from the account service.
+    if state.central().is_some() {
+        return Ok(false);
     }
     let mut conn = state.db().acquire().await?;
     Ok(!accounts::has_admin(&mut conn).await?)

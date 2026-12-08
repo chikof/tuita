@@ -56,6 +56,9 @@ pub enum AppError {
     /// Another server could not be reached or sent nothing usable: `502 Bad Gateway`.
     #[error("{0}")]
     BadGateway(Box<str>),
+    /// A service this server depends on, such as the central account service, is down: `503`.
+    #[error("{0}")]
+    Unavailable(&'static str),
     /// A rate limit was hit: `429` with `Retry-After`.
     #[error("Too many requests. Try again in a few minutes.")]
     TooManyRequests {
@@ -119,6 +122,7 @@ impl IntoResponse for AppError {
             }
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::BadGateway(_) => StatusCode::BAD_GATEWAY,
+            Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal(cause) => {
                 tracing::error!(error = ?cause, "internal error");

@@ -1601,3 +1601,10 @@ embed_likes =
         [one] { $compact } mi piace
        *[other] { $compact } mi piace
     }
+
+## central-auth
+profile_new = Nuovo profilo
+profile_new_sub = Hai effettuato l’accesso al tuo account. Scegli un handle e un nome per il tuo profilo su questa istanza.
+profile_create = Crea profilo
+settings_central_desc = La tua password, le tue passkey e i dispositivi connessi appartengono al tuo account, non a questa istanza.
+settings_central_link = Gestisci il tuo account

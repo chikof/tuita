@@ -33,6 +33,8 @@ pub enum Credential {
     Session(Uuid),
     /// An API token (`Authorization: Bearer`).
     Token(Uuid),
+    /// A session of the central account service (central auth mode), by its snowflake id.
+    Central(i64),
 }
 
 /// The account behind a request and what it used to sign in.
@@ -56,6 +58,22 @@ impl Auth {
     pub fn session_id(&self) -> Result<Uuid, AppError> {
         match self.credential {
             Credential::Session(id) => Ok(id),
+            Credential::Token(_) => Err(AppError::forbidden(super::bearer::REFUSED)),
+            Credential::Central(_) => Err(AppError::forbidden(
+                "Sessions are managed in the account panel.",
+            )),
+        }
+    }
+
+    /// Fails unless a login session, local or central, authenticated the request: the gate for
+    /// routes that must not be reachable with an API token.
+    ///
+    /// # Errors
+    ///
+    /// `403` when an API token authenticated the request.
+    pub fn require_session(&self) -> Result<(), AppError> {
+        match self.credential {
+            Credential::Session(_) | Credential::Central(_) => Ok(()),
             Credential::Token(_) => Err(AppError::forbidden(super::bearer::REFUSED)),
         }
     }
@@ -90,6 +108,12 @@ impl FromRequestParts<AppState> for MaybeUser {
                 credential: Credential::Token(token.token_id),
                 app: token.app_id,
             })));
+        }
+        // Central mode: the account service's cookie identifies the account, not this database.
+        if state.central().is_some() {
+            return super::central::identify(state, &parts.headers)
+                .await
+                .map(Self);
         }
         let Some(token) = Tokens::from_headers(&parts.headers).active else {
             return Ok(Self(None));

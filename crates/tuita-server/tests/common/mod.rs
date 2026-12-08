@@ -468,3 +468,176 @@ impl Browser {
         .await
     }
 }
+
+/// The client credentials the stub account service expects.
+pub const AUTH_CLIENT_ID: &str = "tuita";
+pub const AUTH_CLIENT_SECRET: &str = "ocs_stub-secret";
+
+#[derive(Default)]
+struct StubState {
+    sessions: std::sync::Mutex<BTreeMap<String, Value>>,
+    revoked: std::sync::Mutex<Vec<String>>,
+    introspections: std::sync::atomic::AtomicUsize,
+    failing: std::sync::atomic::AtomicBool,
+}
+
+/// An in-process stand-in for the central account service on `127.0.0.1:0`: `/oauth/introspect`
+/// answers from the sessions registered with [`StubAuth::session`], `/oauth/revoke` forgets one.
+/// Both want the client's Basic credentials, like the real service.
+pub struct StubAuth {
+    pub url: String,
+    state: std::sync::Arc<StubState>,
+}
+
+impl StubAuth {
+    pub async fn start() -> Self {
+        use axum::extract::{Form, State};
+        use axum::http::header::AUTHORIZATION;
+        use axum::response::IntoResponse as _;
+        use std::collections::HashMap;
+        use std::sync::Arc;
+
+        type Shared = State<Arc<StubState>>;
+
+        fn authorised(headers: &HeaderMap) -> bool {
+            let expected = format!(
+                "Basic {}",
+                base64::Engine::encode(
+                    &base64::engine::general_purpose::STANDARD,
+                    format!("{AUTH_CLIENT_ID}:{AUTH_CLIENT_SECRET}"),
+                )
+            );
+            headers
+                .get(AUTHORIZATION)
+                .and_then(|value| value.to_str().ok())
+                == Some(expected.as_str())
+        }
+
+        async fn introspect(
+            State(state): Shared,
+            headers: HeaderMap,
+            Form(form): Form<HashMap<String, String>>,
+        ) -> axum::response::Response {
+            if !authorised(&headers) {
+                return (
+                    StatusCode::UNAUTHORIZED,
+                    axum::Json(json!({ "error": "invalid_client" })),
+                )
+                    .into_response();
+            }
+            state
+                .introspections
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if state.failing.load(std::sync::atomic::Ordering::Relaxed) {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+            let token = form.get("token").map(String::as_str).unwrap_or_default();
+            let answer = state
+                .sessions
+                .lock()
+                .expect("sessions")
+                .get(token)
+                .cloned()
+                .unwrap_or_else(|| json!({ "active": false }));
+            axum::Json(answer).into_response()
+        }
+
+        async fn revoke(
+            State(state): Shared,
+            headers: HeaderMap,
+            Form(form): Form<HashMap<String, String>>,
+        ) -> axum::response::Response {
+            if !authorised(&headers) {
+                return StatusCode::UNAUTHORIZED.into_response();
+            }
+            let token = form.get("token").cloned().unwrap_or_default();
+            state.sessions.lock().expect("sessions").remove(&token);
+            state.revoked.lock().expect("revoked").push(token);
+            axum::Json(json!({})).into_response()
+        }
+
+        let state = Arc::new(StubState::default());
+        let router = Router::new()
+            .route("/oauth/introspect", axum::routing::post(introspect))
+            .route("/oauth/revoke", axum::routing::post(revoke))
+            .with_state(Arc::clone(&state));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind the stub account service");
+        let url = format!("http://{}", listener.local_addr().expect("local address"));
+        tokio::spawn(async move {
+            axum::serve(listener, router).await.expect("stub serves");
+        });
+        Self { url, state }
+    }
+
+    /// Registers the session `token` of the central account `sub` holding `roles`, with
+    /// `aliases` merged into it. Ids go over the wire as decimal strings.
+    pub fn session(&self, token: &str, sub: i64, aliases: &[i64], roles: &[&str]) {
+        let session_id = sub + 1;
+        self.state.sessions.lock().expect("sessions").insert(
+            token.to_owned(),
+            json!({
+                "active": true,
+                "sub": sub.to_string(),
+                "aliases": aliases.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                "username": "ada",
+                "name": "Ada",
+                "email": null,
+                "email_verified": false,
+                "roles": roles,
+                "identities": {},
+                "session_id": session_id.to_string(),
+                "client_id": null,
+                "scope": null,
+                "exp": 1_767_225_600,
+            }),
+        );
+    }
+
+    /// Makes `/oauth/introspect` answer `500` (or answer again).
+    pub fn fail(&self, on: bool) {
+        self.state
+            .failing
+            .store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The tokens `/oauth/revoke` was called with.
+    pub fn revoked(&self) -> Vec<String> {
+        self.state.revoked.lock().expect("revoked").clone()
+    }
+
+    /// How many introspection requests arrived.
+    pub fn introspections(&self) -> usize {
+        self.state
+            .introspections
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// A session token as the account service makes them: 43 URL-safe characters.
+pub fn session_token(name: &str) -> String {
+    format!("{name:_<43}")
+}
+
+/// An app in central auth mode over a fresh stub account service.
+pub async fn central_app(db: PgPool) -> (App, StubAuth) {
+    let auth = StubAuth::start().await;
+    let url = auth.url.clone();
+    let app = app_with(db, move |var| match var {
+        "AUTH_MODE" => Some("central".to_owned()),
+        "AUTH_URL" => Some(url.clone()),
+        "AUTH_CLIENT_ID" => Some(AUTH_CLIENT_ID.to_owned()),
+        "AUTH_CLIENT_SECRET" => Some(AUTH_CLIENT_SECRET.to_owned()),
+        "AUTH_COOKIE_DOMAIN" => Some("social.example".to_owned()),
+        _ => None,
+    });
+    (app, auth)
+}
+
+impl Browser {
+    /// Holds the central session `token`, as the account service's cookie would.
+    pub fn central_session(&mut self, token: &str) {
+        self.set_cookie("auth_session", token);
+    }
+}

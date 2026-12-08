@@ -138,6 +138,11 @@ async fn patch_user(
     Path(reference): Path<String>,
     ApiJson(body): ApiJson<PatchAdminUserRequest>,
 ) -> Result<Json<AdminUserDto>, AppError> {
+    if body.role.is_some() && state.central().is_some() {
+        return Err(AppError::conflict(
+            "Roles are managed in the account panel.",
+        ));
+    }
     let target = admin_reads::find_user(state.db(), &reference).await?;
     if target.deleted_at.is_some() {
         return Err(AppError::bad_request("That account was deleted."));

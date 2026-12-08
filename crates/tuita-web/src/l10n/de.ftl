@@ -1601,3 +1601,10 @@ embed_likes =
         [one] { $compact } Like
        *[other] { $compact } Likes
     }
+
+## central-auth
+profile_new = Neues Profil
+profile_new_sub = Du bist in deinem Konto angemeldet. Wähle einen Handle und einen Namen für dein Profil auf dieser Instanz.
+profile_create = Profil erstellen
+settings_central_desc = Dein Passwort, deine Passkeys und angemeldeten Geräte gehören zu deinem Konto, nicht zu dieser Instanz.
+settings_central_link = Konto verwalten

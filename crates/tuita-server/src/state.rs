@@ -8,8 +8,9 @@ use sqlx::PgPool;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::auth::central::AuthClient;
 use crate::auth::passkey::RelyingParty;
-use crate::config::Config;
+use crate::config::{AuthMode, Config};
 use crate::error::AppError;
 use crate::federation::keys::Generator;
 use crate::limits::RateLimits;
@@ -46,6 +47,7 @@ struct Inner {
     unfurl_tx: mpsc::Sender<Job>,
     unfurl_rx: Mutex<Option<mpsc::Receiver<Job>>>,
     passkeys: Option<RelyingParty>,
+    central: Option<AuthClient>,
     keygen: Generator,
     numbers: NumbersCache,
     media: MediaStore,
@@ -59,6 +61,10 @@ impl AppState {
         let (unfurl_tx, unfurl_rx) = mpsc::channel(QUEUE_CAPACITY);
         let safe_client = SafeClient::new(&config);
         let passkeys = RelyingParty::new(&config.public_url);
+        let central = match &config.auth_mode {
+            AuthMode::Central(central) => Some(AuthClient::new(central)),
+            AuthMode::Local => None,
+        };
         Self(Arc::new(Inner {
             db,
             config,
@@ -74,6 +80,7 @@ impl AppState {
             unfurl_tx,
             unfurl_rx: Mutex::new(Some(unfurl_rx)),
             passkeys,
+            central,
         }))
     }
 
@@ -123,6 +130,12 @@ impl AppState {
                 "Passkeys need a site address with a domain name, not an IP address.",
             )
         })
+    }
+
+    /// The account service client; `None` unless `AUTH_MODE=central`.
+    #[must_use]
+    pub fn central(&self) -> Option<&AuthClient> {
+        self.0.central.as_ref()
     }
 
     /// The relying party id, when passkeys work on this instance.

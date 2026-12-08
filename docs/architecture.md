@@ -41,7 +41,7 @@ Dependencies point one way: bin -> web -> server -> core (the bin also uses serv
 | `src/state.rs` | `AppState(Arc<Inner>)`: pool, config, readiness flag, realtime hub, rate limiters, shutdown token. |
 | `src/dto.rs` | Every JSON request and response body. `tuita-web` shares them as Rust types. |
 | `src/cursor.rs` | `before`/`limit` query parsing, opaque cursors, `Page` building. |
-| `src/auth/` | Passwords (argon2id), session tokens and the `tuita_session`/`tuita_accounts` cookies, the account switcher, extractors (`MaybeUser`, `CurrentUser`, `Staff`, `Admin`, `ApiJson`, `ApiQuery`), the CSRF guard, the bearer-token gate (`bearer.rs`), the WebAuthn relying party (`passkey.rs`). |
+| `src/auth/` | Passwords (argon2id), session tokens and the `tuita_session`/`tuita_accounts` cookies, the account switcher, extractors (`MaybeUser`, `CurrentUser`, `Staff`, `Admin`, `ApiJson`, `ApiQuery`), the CSRF guard, the bearer-token gate (`bearer.rs`), the WebAuthn relying party (`passkey.rs`), central auth mode (`central.rs`: the account service client, profile resolution). |
 | `src/limits.rs` | `RateLimits`: keyed `governor` limiters (`auth:{ip}`, `pw:{user}`, `post:{user}`, `follow:{user}`, and for OAuth `oauth-app:{ip}`, `oauth-token:{ip}`, `oauth-authorize:{user}`). |
 | `src/realtime.rs` | `Hub`: one broadcast channel per user, feeds `GET /api/v1/stream`. |
 | `src/db/` | SQL, one module per area: users, sessions, accounts, settings (incl. the content filter), posts (loader), post actions, compose (create, thread, edit, hide), polls, scheduled, views, media, messages, lists, reports, export, deletion, graph, timeline, search, notifications, audit, moderation (staff writes, shared with the CLI), admin_reads (console reads and stats), announcements, invites, tokens, passkeys, affiliations, emoji (custom emotes and the `emojis` hydration of DTOs), oauth (apps, codes, OAuth tokens), mastodon (lookups for the Mastodon mappers), and for federation: ap (local posts as AP data), remote (remote actors and posts), inbound (inbox writes), deliveries (the queue), federation (domain blocks, queue stats). Handlers never write SQL. |
@@ -132,6 +132,10 @@ All settings are environment variables, read once at startup by `Config::from_en
 | `SOURCE_URL` | unset | AGPL source link shown to users. Unset logs a startup warning. |
 | `MESSAGES_E2EE_REQUIRED` | `true` | Direct messages between two accounts on this instance must be end-to-end encrypted. `false` lets them exchange plaintext until both have a message key; a recipient who has a key is never sent plaintext. See [Direct messages](#direct-messages). |
 | `SECRET_KEY` | unset | 32 bytes as 64 hex characters or standard base64. Encrypts the ActivityPub signing keys in the database (AES-256-GCM); plaintext rows are sealed at startup. Once set, keep it: without it the sealed keys cannot be read and startup fails naming `SECRET_KEY`. Unset logs a startup warning. |
+| `AUTH_MODE` | `local` | `local` keeps passwords, passkeys and sessions on this instance. `central` signs people in through the central account service; see [Central auth mode](#central-auth-mode). |
+| `AUTH_URL` | required for `central` | Origin of the account service, without a path: `https://auth.example.com`. |
+| `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` | required for `central` | This instance's first-party client at the account service (`oauth client create --client-id tuita ...`). A missing one stops startup naming itself. |
+| `AUTH_COOKIE_DOMAIN` | required for `central` | The `Domain` of the shared `auth_session` cookie, such as `example.com`. Used to expire the cookie at sign-out. |
 
 Add a setting: field on `Config`, a branch in `Config::from_lookup` that returns `ConfigError { var, .. }`, a row here, a case in the `test` module, and `.env.example`.
 
@@ -279,6 +283,30 @@ Messages between two accounts on this instance are end-to-end encrypted. The bro
 - Keys are pinned on first use in the browser (IndexedDB `tuita-e2ee`), which keeps every key the person has trusted for a contact. A different key from the server blocks sending until the person trusts it; trusting a reset key keeps the earlier messages readable. Safety numbers let two people compare keys out of band.
 - Protected: message content against a database dump, a backup, and anyone who can read the database or the server's storage, administrators with SQL access included. Not protected: metadata (who, when, size to 128 bytes, read receipts); messages sent before a person turned encryption on; a server operator who changes the web app the server serves (the passphrase and the unlocked key live in that code, and no pin or CSP stops it); a server that serves a false key to someone who never opened the conversation; a compromised browser. There is no forward secrecy.
 - Sealed messages never appear in plaintext on the SSE `message` event, the export (`ciphertext` only), the Mastodon conversations (placeholder text) or logs. Deleting a message scrubs its text and ciphertext. `PUT /me/message-key` is limited to 10 attempts per hour, valid or not.
+
+## Central auth mode
+
+`AUTH_MODE=central` hands sign-in to the central account service. Self-hosters leave `AUTH_MODE` unset and nothing changes for them.
+
+- Identity: the account service sets one `auth_session` cookie on the shared parent domain. `auth::central::AuthClient` sends it to `POST {AUTH_URL}/oauth/introspect` (Basic client auth, form body `token=...&token_type_hint=session`) and caches the answer by the SHA-256 of the token: 30 s when active, 5 s when inactive, at most 10 000 entries. A network error or a non-`200` answer is `503`, never "signed out". The client is a plain `reqwest` client on the same rustls ring provider as `net::SafeClient`, because `AUTH_URL` is an address the operator wrote and may be private; it never fetches anything else.
+- Ids: the account service uses snowflake ids, sent as decimal strings. `users.auth_account_id` is a `bigint` (migration `0012_auth_account.sql`), `NULL` for every profile of a local instance.
+- Profiles: one account owns up to five profiles (`MAX_ACCOUNTS`). `tuita_profile` (`HttpOnly; SameSite=Lax; Path=/`, 30 days) names the active profile; without it, or when it names a profile the account does not own, the oldest profile is active. Profiles still linked to an account that was merged into the signed-in one (`aliases` in the introspection) are re-linked to it on first sight. Suspended and deleted profiles are not signed in. An account with no profile is unauthenticated for the API (`GET /me` answers `{"user": null}`, `GET /profiles` answers `{"items": []}`), and the web client sends it to `/profiles/new`.
+- Roles: `admin` or `moderator` in the introspection's `roles` (this client's roles only) becomes the request's role in memory (`admin`, else `moderator`, else `user`). The `users.role` column is never written, and a central profile never becomes the bootstrap admin. `PATCH /admin/users/{ref}` with a `role` answers `409 Roles are managed in the account panel.`, and so do `tuita admin promote|moderator|demote`. Suspending and verifying still work.
+- Routes: not mounted, so they answer the JSON `404`: `POST /auth/signup`, `POST /auth/login`, `POST /me/password`, `GET|DELETE /me/sessions`, `DELETE /me/sessions/{id}`, `GET /accounts`, every `/passkeys` and `/auth/passkey` route (`POST /accounts/switch` is `405`: the Mastodon route `/accounts/{id}` owns the path). Added: `GET /profiles` (`{items: [UserDto]}`), `POST /profiles` (`{handle, displayName, invite?}`: the sign-up handle and filter rules, the instance's sign-up mode, `400` past five profiles), `POST /profiles/switch` (`{id}`). `POST /auth/logout` revokes the account service session (`/oauth/revoke`, hint `session`), drops the cached answer and expires `auth_session` (with its `Domain`) and `tuita_profile`. `DELETE /me` asks for no password and ends only the profile: the account stays signed in.
+- Bearer tokens (`tuita_...`, Mastodon OAuth) are Tuita's own and work as in local mode. The CSRF guard counts `auth_session` and `tuita_profile` as session cookies.
+- Web client: `GET /instance` carries `authMode` (`local` or `central`) and `authUrl`. In central mode `/login` and `/signup` redirect to `{authUrl}/login?return_to=<PUBLIC_URL + next>`, the account menu lists the profiles, "Add account" is "New profile" (`/profiles/new`), and the password, devices and passkeys settings show one "Manage your account" link to `{authUrl}/account`.
+
+### Cutover runbook (your own instance)
+
+Register the client first, at the account service: `oauth client create --client-id tuita --name Tuita --kind first_party --api-scope tuita --multi-profile --role moderator --role admin`.
+
+1. Stop Tuita.
+2. Apply the migration: `tuita migrate` (it adds `users.auth_account_id`).
+3. Import the users: `oauth import tuita --source-url <Tuita DATABASE_URL> --client-id tuita --rp-id <host of Tuita's PUBLIC_URL>`. Passkeys carry over only when `--rp-id` equals the account service's `RP_ID`; otherwise people add a new passkey in the account panel and keep their imported password.
+4. Set `AUTH_MODE=central` and `AUTH_URL`, `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET`, `AUTH_COOKIE_DOMAIN`.
+5. Start Tuita.
+
+Old `tuita_session` and `tuita_accounts` cookies are ignored. Roles of imported moderators and admins now come from the account service; grant new ones there. Going back to `AUTH_MODE=local` is not part of the runbook: central accounts have no password here.
 
 ## Maintenance commands
 

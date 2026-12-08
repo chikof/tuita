@@ -10,6 +10,7 @@ mod embed;
 mod login;
 mod oauth;
 mod privacy;
+mod profiles;
 mod signup;
 mod terms;
 
@@ -264,6 +265,9 @@ async fn home_title(cx: &Cx) -> Result<Metadata> {
 #[page(with(Metadata::from_fn(async |cx| home_title(cx).await)))]
 async fn home_page(cx: &Cx) -> Result<impl View> {
     let member = session::me(cx).await?.is_some();
+    if !member && session::needs_profile(cx).await? {
+        return Err(see_other("/profiles/new").into());
+    }
     Ok(view! {
         if member {
             crate::feed::home::home()

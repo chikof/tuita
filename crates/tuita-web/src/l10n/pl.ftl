@@ -1689,3 +1689,10 @@ embed_likes =
         [many] { $compact } polubień
        *[other] { $compact } polubienia
     }
+
+## central-auth
+profile_new = Nowy profil
+profile_new_sub = Jesteś zalogowany na swoje konto. Wybierz uchwyt i nazwę dla swojego profilu na tej instancji.
+profile_create = Utwórz profil
+settings_central_desc = Twoje hasło, klucze dostępu i zalogowane urządzenia należą do Twojego konta, a nie do tej instancji.
+settings_central_link = Zarządzaj kontem

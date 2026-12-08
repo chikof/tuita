@@ -1601,3 +1601,10 @@ embed_likes =
         [one] { $compact } like
        *[other] { $compact } likes
     }
+
+## central-auth
+profile_new = Nieuw profiel
+profile_new_sub = Je bent ingelogd op je account. Kies een handle en een naam voor je profiel op deze instantie.
+profile_create = Profiel aanmaken
+settings_central_desc = Je wachtwoord, passkeys en ingelogde apparaten horen bij je account, niet bij deze instantie.
+settings_central_link = Je account beheren
