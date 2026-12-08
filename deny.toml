@@ -1,5 +1,12 @@
 [advisories]
 yanked = "deny"
+# Unmaintained, not vulnerable, and no fixed release exists: chrono and its wrapper humantime
+# come only through object_store 0.14.2 (the latest).
+# Remove both entries once object_store drops chrono.
+ignore = [
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; only via object_store, no replacement released" },
+  { id = "RUSTSEC-2026-0542", reason = "humantime wraps chrono; only via object_store, no replacement released" },
+]
 
 [licenses]
 # The allow list covers common permissive licenses before the deps use them; don't warn on unused entries.

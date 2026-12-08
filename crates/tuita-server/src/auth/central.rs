@@ -7,7 +7,7 @@
 //! a revoked session stops working within 30 s everywhere and at once on this server's own logout.
 //!
 //! A central account owns several local profiles (`users.auth_account_id`). The `tuita_profile`
-//! cookie says which one is active; [`identify`] turns a session into that profile.
+//! cookie says which one is active; `identify` turns a session into that profile.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
